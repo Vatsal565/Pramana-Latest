@@ -40,7 +40,7 @@ COPY service/ /build/service/
 
 # Install dependencies from pyproject.toml
 WORKDIR /build/service
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir ".[graph]"
 
 # ============================================================================
 # Stage 2: Runtime - Final minimal image

@@ -44,6 +44,16 @@ def main() -> None:
     ask = sub.add_parser("ask")
     ask.add_argument("query")
     ask.add_argument("--show-timings", action="store_true")
+    ask.add_argument("--graph", action="store_true", help="Run the LangGraph orchestration instead of the linear pipeline.")
+    ask.add_argument("--pinecone", action="store_true", help="With --graph: use Pinecone for the dense retrieval leg.")
+    ask.add_argument("--show-trace", action="store_true", help="With --graph: print the nodes the query visited.")
+    ask.add_argument("--document-id", help="With --graph: restrict retrieval to one ingested document.")
+
+    sub.add_parser(
+        "index-pinecone",
+        help="Upsert every stored text chunk (NVIDIA embeddings) into the Pinecone index.",
+    )
+    sub.add_parser("graph-diagram", help="Print the LangGraph structure as Mermaid.")
 
     ask_batch = sub.add_parser("ask-batch")
     ask_batch.add_argument("--output", type=Path, default=Path("outputs/qa_results.md"))
@@ -68,6 +78,21 @@ def main() -> None:
             section="document content",
             context=None,
         )
+    elif args.command == "ask" and args.graph:
+        from powermind_rag.graph import build_rag_graph, run_rag_graph
+
+        pipeline = MultimodalRAGPipeline(RAGConfig.from_env())
+        pipeline.load_from_storage()
+        graph = build_rag_graph(pipeline, dense_store=_pinecone_store(pipeline) if args.pinecone else None)
+        answer, state = run_rag_graph(graph, args.query, document_id=args.document_id)
+        print(answer.text)
+        if args.show_trace:
+            print("trace: " + " -> ".join(state["trace"]))
+            print(f"query rewrites: {state.get('rewrite_count', 0)}, generations: {state.get('generation_count', 0)}")
+            if state.get("search_query") != args.query:
+                print(f"final search query: {state.get('search_query')}")
+        if args.show_timings:
+            print(f"total {answer.timings['total'] * 1000:.1f} ms")
     elif args.command == "ask":
         pipeline = MultimodalRAGPipeline(RAGConfig.from_env())
         pipeline.load_from_storage()
@@ -75,6 +100,18 @@ def main() -> None:
         print(answer.text)
         if args.show_timings:
             print(_format_timing_summary(answer.timings))
+    elif args.command == "index-pinecone":
+        pipeline = MultimodalRAGPipeline(RAGConfig.from_env())
+        pipeline.load_from_storage()
+        count = _pinecone_store(pipeline).upsert_records(pipeline.text_records)
+        print(f"Upserted {count} chunks into Pinecone.", flush=True)
+    elif args.command == "graph-diagram":
+        from types import SimpleNamespace
+
+        from powermind_rag.graph import build_rag_graph
+
+        stub = SimpleNamespace(config=SimpleNamespace())
+        print(build_rag_graph(stub).get_graph().draw_mermaid())
     elif args.command == "ask-batch":
         print("Loading Pramana RAG pipeline for batch questions...", flush=True)
         pipeline = MultimodalRAGPipeline(RAGConfig.from_env())
@@ -124,6 +161,12 @@ def main() -> None:
         args.json_output.write_text(json.dumps(results, indent=2), encoding="utf-8")
         print(f"Wrote {args.output}", flush=True)
         print(f"Wrote {args.json_output}", flush=True)
+
+
+def _pinecone_store(pipeline: MultimodalRAGPipeline):
+    from powermind_rag.graph.pinecone_store import PineconeChunkStore, PineconeSettings
+
+    return PineconeChunkStore(PineconeSettings.from_env(), pipeline.embedder)
 
 
 def _ingest_folder(

@@ -4,6 +4,8 @@ Pramana is an explainable multimodal RAG system for high-stakes document QA. It 
 
 The production pipeline lives in `service/src/powermind_rag` and is API-first by default: NVIDIA-hosted embeddings, Mistral OCR, Gemini/NVIDIA VLM page understanding, Gemini CRAG relevance grading, and NVIDIA/Gemini final visual fallback.
 
+Questions can also run through a **LangGraph state machine** (`ask --graph`) with corrective query rewriting, citation validation with self-correcting regeneration, VLM page fallback and per-node retry policies, using **Pinecone** as an optional dense index. See [LangGraph Orchestration](docs/langgraph.md).
+
 Pramana also runs as an MCP server. See the [MCP integration guide](docs/mcp_server.md) and [environment format](docs/env_format.md).
 
 ## What Pramana Does
@@ -28,6 +30,7 @@ Pramana also runs as an MCP server. See the [MCP integration guide](docs/mcp_ser
 - [Frontend Docs](docs/frontend.md)
 - [Backend Docs](docs/backend.md)
 - [AI Workflow Docs](docs/ai_workflow.md)
+- [LangGraph Orchestration](docs/langgraph.md)
 - [MCP Integration](docs/mcp_server.md)
 - [Environment Format](docs/env_format.md)
 - **[Docker Guide](DOCKER_README.md)** - Start here for containerization and Docker Hub
@@ -88,6 +91,22 @@ query
  |-- final VLM page fallback when not found
 ```
 
+With `--graph`, the same query steps run as LangGraph nodes with conditional edges and retries:
+
+```mermaid
+flowchart LR
+    A[analyze_query] --> R[retrieve] --> G[grade_documents]
+    G -- relevant --> GEN[generate] --> VAL[validate_answer]
+    G -- rewrite --> RW[rewrite_query] --> R
+    G -- exhausted --> V[visual_fallback]
+    VAL -- retry --> GEN
+    VAL -- not_found --> V
+    VAL -- valid / give_up --> F[finalize]
+    V --> F
+```
+
+Details: nodes, edges and retry policies are in [docs/langgraph.md](docs/langgraph.md).
+
 ## Repository Layout
 
 ```text
@@ -95,6 +114,7 @@ PowerMind/
 |-- powermind_rag/                  # repo-root shim so python -m uses service source
 |-- service/
 |   |-- src/powermind_rag/          # production Pramana RAG package
+|   |   |-- graph/                  # LangGraph orchestration + Pinecone store
 |   |-- data/                       # input PDFs
 |   |-- storage/                    # generated text records and page analysis
 |   |-- tests/
@@ -106,7 +126,7 @@ PowerMind/
 |-- Architecture.jpeg
 ```
 
-The old backend RAG v2/LangGraph/Pinecone path has been removed. The main runnable pipeline is the service package.
+The main runnable pipeline is the service package. LangGraph orchestration and the Pinecone dense store live in `service/src/powermind_rag/graph/`.
 
 ## Environment
 
@@ -200,6 +220,14 @@ service/storage/<document_id>/visual_page_failures.json
 ```powershell
 cd D:\PowerMind
 python -m powermind_rag.cli ask "What is the Adani Family's equity stake in AEL as shown in the portfolio structure diagram?" --show-timings
+```
+
+LangGraph mode (install with `pip install -e "service[graph]"`):
+
+```powershell
+python -m powermind_rag.cli ask --graph --show-trace "What is the consolidated total income in H1-26?"
+python -m powermind_rag.cli index-pinecone
+python -m powermind_rag.cli ask --graph --pinecone --show-trace "What is the consolidated total income in H1-26?"
 ```
 
 ## Batch Questions
