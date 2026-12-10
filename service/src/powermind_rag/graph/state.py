@@ -18,6 +18,7 @@ class RAGGraphState(TypedDict, total=False):
     document_id: str | None
 
     # analyze_query / rewrite_query
+    small_talk: bool
     search_query: str
     keyword_terms: list[str]
     rewrite_count: int
@@ -37,5 +38,6 @@ class RAGGraphState(TypedDict, total=False):
     # output
     citations: list[RetrievedChunk]
     used_visual_fallback: bool
+    fallback_pages: list[tuple[str, int]]
     is_fallback: bool
     trace: Annotated[list[str], operator.add]

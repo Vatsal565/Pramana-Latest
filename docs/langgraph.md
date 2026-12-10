@@ -59,7 +59,7 @@ To print the diagram generated from the compiled graph: `pramana graph-diagram`.
 | --- | --- | --- | --- |
 | `analyze_query` | `query` | `search_query`, `keyword_terms`, counters | Extracts keyword terms (quoted phrases, finance aliases like EBIDTA→EBITDA) and resets counters |
 | `retrieve` | `search_query`, `keyword_terms`, `rewrite_count` | `candidates` | Runs keyword, BM25 and Pinecone search, merges them with Reciprocal Rank Fusion (k=60) and keeps the top 8. Per-retriever `top_k = 12 × (1 + rewrite_count)`, so each retry searches deeper |
-| `grade_documents` | `query`, `candidates` | `grades`, `supported` | CRAG: one LLM call scores every candidate from 0 to 1. Chunks scoring at least 0.5 are `supported`. Passages are numbered from 1 and the prompt shows only the output format (see below) |
+| `grade_documents` | `query`, `candidates` | `grades`, `supported` | CRAG: one LLM call scores every candidate from 0 to 1. Chunks scoring at least 0.5 are `supported`, but only if at least one chunk scores at least 0.9 (it states the answer); related-only chunks never reach the answer model on their own (`PRAMANA_ANSWER_THRESHOLD`). Passages are numbered from 1 and the prompt shows only the output format (see below) |
 | `rewrite_query` | `query`, `search_query`, `candidates` | `search_query`, `keyword_terms`, `rewrite_count + 1` | Rewrites the search in report vocabulary (metric names, periods), showing the LLM the passages that failed grading. Falls back to a fixed expansion if the LLM fails |
 | `generate` | `supported`, `answer_feedback` | `answer`, `citations`, `generation_count + 1` | Grounded answer with a `[pN:cK]` label after every fact. On a retry, the rejection reason is added to the prompt |
 | `validate_answer` | `answer`, `citations` | `validation_errors`, `answer_feedback`, `verifier_report` | 1) Rejects answers with no citations or with citations to chunks the model never saw. 2) Runs **LettuceDetect** on the answer with citation labels removed: any span flagged with confidence ≥ 0.9 rejects the answer |
@@ -73,7 +73,7 @@ To print the diagram generated from the compiled graph: `pramana graph-diagram`.
 | `START` | always | `analyze_query` |
 | `analyze_query` | always | `retrieve` |
 | `retrieve` | always | `grade_documents` |
-| `grade_documents` | `relevant`: at least one chunk passed grading | `generate` |
+| `grade_documents` | `relevant`: a chunk scored ≥ 0.9, plus any ≥ 0.5 alongside it | `generate` |
 | `grade_documents` | `rewrite`: none passed and `rewrite_count < 2` | `rewrite_query` |
 | `grade_documents` | `exhausted`: none passed after 2 rewrites | `visual_fallback` |
 | `rewrite_query` | always (loop) | `retrieve` |

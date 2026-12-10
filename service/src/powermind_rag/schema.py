@@ -46,6 +46,7 @@ class Answer:
     citations: list[RetrievedChunk]
     is_fallback: bool = False
     used_visual_fallback: bool = False
+    pages: list[tuple[str, int]] = field(default_factory=list)  # (document_id, page) shown to the VLM
     trace: list[str] = field(default_factory=list)
     verifier_report: dict[str, Any] = field(default_factory=dict)
     seconds: float = 0.0

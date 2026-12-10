@@ -14,7 +14,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 20.52
+    "seconds": 11.54
   },
   {
     "question": "What is the Adani Family's equity stake in AEL as shown in the portfolio structure diagram?",
@@ -26,16 +26,19 @@
       "analyze_query",
       "retrieve",
       "grade_documents",
+      "rewrite_query",
+      "retrieve",
+      "grade_documents",
       "generate",
       "validate_answer",
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 11.39
+    "seconds": 15.19
   },
   {
     "question": "According to the ARTL Roads construction activity table, what was the lane-km construction volume in Q2-26 and what was the year-on-year change?",
-    "answer": "| Activity | Q2-26 | Year-on-Year Change |\n|---------|-------|---------------------|\n| Construction (in Lane-KM) | 456.1 | 153% |\n\n[p19:c60]",
+    "answer": "| Metric | Q2-26 | Year-on-Year Change |\n|-------|-------|---------------------|\n| Lane-km construction volume | 456.1 | 153% | [p19:c60]",
     "citations": [
       "[p19:c60]"
     ],
@@ -48,7 +51,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 16.28
+    "seconds": 7.62
   },
   {
     "question": "Navi Mumbai Airport was just inaugurated — how soon can I expect it to contribute to the company's revenues?",
@@ -66,7 +69,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 18.41
+    "seconds": 9.69
   },
   {
     "question": "What is the total income of incubating business of H1-25?",
@@ -85,7 +88,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 25.76
+    "seconds": 13.97
   },
   {
     "question": "In the Adani Portfolio overview infographic on page 6, under which exact parent category column is 'NDTV' placed, and what is the exact promoter holding percentage shown next to it?",
@@ -102,7 +105,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 13.39
+    "seconds": 8.55
   },
   {
     "question": "What are the major business segments discussed in the document?",
@@ -121,7 +124,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 27.49
+    "seconds": 15.74
   },
   {
     "question": "What is the consolidated total income in H1-26?",
@@ -138,7 +141,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 31.88
+    "seconds": 15.3
   },
   {
     "question": "What drivers are mentioned for EBITDA changes in H1-26?",
@@ -155,7 +158,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 28.75
+    "seconds": 10.16
   },
   {
     "question": "What is the CEO's email address?",
@@ -165,13 +168,17 @@
       "analyze_query",
       "retrieve",
       "grade_documents",
-      "generate",
-      "validate_answer",
+      "rewrite_query",
+      "retrieve",
+      "grade_documents",
+      "rewrite_query",
+      "retrieve",
+      "grade_documents",
       "visual_fallback",
       "finalize"
     ],
     "used_visual_fallback": true,
-    "seconds": 28.46
+    "seconds": 35.87
   },
   {
     "question": "Summarize airport performance in H1-26.",
@@ -190,7 +197,7 @@
       "finalize"
     ],
     "used_visual_fallback": false,
-    "seconds": 38.16
+    "seconds": 22.01
   },
   {
     "question": "Break that down into passenger and cargo changes.",
@@ -208,6 +215,6 @@
       "finalize"
     ],
     "used_visual_fallback": true,
-    "seconds": 43.44
+    "seconds": 28.26
   }
 ]

@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from powermind_rag.service import Pramana
@@ -41,9 +42,15 @@ class Citation(BaseModel):
     text: str
 
 
+class PageRef(BaseModel):
+    document_id: str
+    page: int
+
+
 class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
+    pages: list[PageRef]  # pages the page-image fallback read, for [pN:image] labels
     used_visual_fallback: bool
     is_fallback: bool
     trace: list[str]
@@ -57,7 +64,15 @@ def health() -> dict:
 
 @app.get("/documents")
 def documents() -> dict:
-    return {"documents": pramana().documents()}
+    return {"documents": pramana().document_details()}
+
+
+@app.get("/documents/{document_id}/pdf")
+def document_pdf(document_id: str) -> FileResponse:
+    pdf = pramana().document_pdf(document_id)
+    if pdf is None:
+        raise HTTPException(404, "no PDF stored for this document")
+    return FileResponse(pdf, media_type="application/pdf", content_disposition_type="inline", filename=pdf.name)
 
 
 @app.post("/ask", response_model=AskResponse)
@@ -71,6 +86,7 @@ async def ask(request: AskRequest) -> AskResponse:
             Citation(citation=c.citation, document_id=c.document_id, page=c.page_number, source=c.source, text=c.text)
             for c in answer.citations
         ],
+        pages=[PageRef(document_id=d, page=p) for d, p in answer.pages],
         used_visual_fallback=answer.used_visual_fallback,
         is_fallback=answer.is_fallback,
         trace=answer.trace,

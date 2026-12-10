@@ -47,7 +47,7 @@ export default function SourcesPanel({
 }: SourcesPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>(() =>
-    allSources.length > 0 ? [allSources[0].id] : []
+    allSources.filter((source) => source.status === 'completed').map((source) => source.id)
   )
 
   const selectedCount = selectedSourceIds.length
@@ -59,36 +59,68 @@ export default function SourcesPanel({
     onSelectedSourceIdsChange(selectedSourceIds)
   }, [onSelectedSourceIdsChange, selectedSourceIds])
 
+  // Sources arrive from the API after the first render: select every indexed document once.
+  const didInitialSelect = useRef(false)
   useEffect(() => {
-    if (allSources.length > 0 && selectedSourceIds.length === 0) {
-      setSelectedSourceIds([allSources[0].id])
+    const indexed = allSources.filter((source) => source.status === 'completed')
+    if (!didInitialSelect.current && indexed.length > 0) {
+      didInitialSelect.current = true
+      setSelectedSourceIds(indexed.map((source) => source.id))
     }
-  }, [allSources, selectedSourceIds.length])
+  }, [allSources])
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = event.target.files
-    if (!selectedFiles?.length) return
-
-    const addedSources = Array.from(selectedFiles).map((file) => ({
-      id: `${file.name}-${Date.now()}`,
-      name: file.name,
-      size: file.size,
-      status: 'uploading' as const,
-      uploadedAt: new Date().toLocaleDateString(),
-      previewUrl: file.type === 'application/pdf' ? URL.createObjectURL(file) : URL.createObjectURL(file),
-    }))
-
-    onSourcesChange((currentSources) => [...currentSources, ...addedSources])
+    const selectedFiles = Array.from(event.target.files ?? []).filter((file) => file.type === 'application/pdf')
     event.target.value = ''
+    if (!selectedFiles.length) return
 
-    addedSources.forEach((source) => {
-      window.setTimeout(() => {
-        onSourcesChange((currentSources) =>
-          currentSources.map((item) =>
-            item.id === source.id ? { ...item, status: 'completed' as const } : item
+    const added = selectedFiles.map((file) => ({
+      file,
+      source: {
+        id: `upload-${file.name}-${Date.now()}`,
+        name: file.name,
+        size: file.size,
+        status: 'uploading' as const,
+        uploadedAt: 'Indexing...',
+        previewUrl: URL.createObjectURL(file),
+      },
+    }))
+    onSourcesChange((current) => [...current, ...added.map((item) => item.source)])
+
+    // Ingestion (OCR + VLM per page) can take minutes; the API indexes one PDF at a time.
+    added.forEach(async ({ file, source }) => {
+      const body = new FormData()
+      body.append('file', file, file.name)
+      try {
+        const response = await fetch('/api/upload', { method: 'POST', body })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error ?? 'upload failed')
+        const documentId: string = data.report?.document_id ?? source.id
+        onSourcesChange((current) =>
+          current
+            .filter((item) => item.id === source.id || item.id !== documentId)
+            .map((item) =>
+              item.id === source.id
+                ? {
+                    ...item,
+                    id: documentId,
+                    status: 'completed' as const,
+                    uploadedAt: `Indexed · ${data.report?.chunks ?? 0} chunks`,
+                    previewUrl: `/api/preview/${encodeURIComponent(documentId)}`,
+                  }
+                : item
+            )
+        )
+        setSelectedSourceIds((current) => (current.includes(documentId) ? current : [...current, documentId]))
+      } catch (error) {
+        onSourcesChange((current) =>
+          current.map((item) =>
+            item.id === source.id
+              ? { ...item, status: 'failed' as const, uploadedAt: error instanceof Error ? error.message : 'failed' }
+              : item
           )
         )
-      }, 1200)
+      }
     })
   }
 
@@ -159,7 +191,7 @@ export default function SourcesPanel({
           Add sources
         </button>
 
-        <input ref={inputRef} type="file" multiple className="hidden" onChange={handleFileSelect} accept=".pdf,.txt,.docx" />
+        <input ref={inputRef} type="file" multiple className="hidden" onChange={handleFileSelect} accept=".pdf,application/pdf" />
 
         <div className="rounded-3xl border border-[#353a45] bg-[#1d2127] p-4 shadow-inner">
           <label className="flex items-start gap-3 text-gray-200">

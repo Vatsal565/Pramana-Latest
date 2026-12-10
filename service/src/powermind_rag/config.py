@@ -40,6 +40,7 @@ def _gemini_keys() -> tuple[str, ...]:
 @dataclass(frozen=True)
 class Settings:
     storage_dir: Path = REPO_ROOT / "service" / "storage"
+    data_dir: Path = REPO_ROOT / "service" / "data"  # sample PDFs ingested from the CLI
 
     # Ollama (local)
     ollama_url: str = "http://localhost:11434"
@@ -66,7 +67,8 @@ class Settings:
     retriever_top_k: int = 12  # per retriever (BM25, keyword, dense)
     final_top_k: int = 8  # after RRF, sent to the grader
     rrf_k: int = 60
-    relevance_threshold: float = 0.5
+    relevance_threshold: float = 0.5  # a chunk this relevant is passed to the answer model
+    answer_threshold: float = 0.9  # ...but only if at least one chunk scores this high (states the answer)
     enable_lettuce: bool = True
     lettuce_model: str = "KRLabsOrg/lettucedect-base-modernbert-en-v1"
     lettuce_threshold: float = 0.9
@@ -76,6 +78,7 @@ class Settings:
         load_dotenv(REPO_ROOT / ".env")
         return cls(
             storage_dir=_path("PRAMANA_STORAGE_DIR", "service/storage"),
+            data_dir=_path("PRAMANA_DATA_DIR", "service/data"),
             ollama_url=_env("OLLAMA_URL", "http://localhost:11434").rstrip("/"),
             embedding_model=_env("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding:0.6b"),
             llm_model=_env("OLLAMA_LLM_MODEL", "qwen3:4b-instruct"),
@@ -94,6 +97,7 @@ class Settings:
             retriever_top_k=int(_env("PRAMANA_RETRIEVER_TOP_K", "12")),
             final_top_k=int(_env("PRAMANA_FINAL_TOP_K", "8")),
             relevance_threshold=float(_env("PRAMANA_RELEVANCE_THRESHOLD", "0.5")),
+            answer_threshold=float(_env("PRAMANA_ANSWER_THRESHOLD", "0.9")),
             enable_lettuce=_flag("PRAMANA_ENABLE_LETTUCE", True),
             lettuce_model=_env("LETTUCE_MODEL", "KRLabsOrg/lettucedect-base-modernbert-en-v1"),
             lettuce_threshold=float(_env("PRAMANA_LETTUCE_THRESHOLD", "0.9")),

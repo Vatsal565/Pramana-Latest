@@ -13,11 +13,18 @@ export interface UploadedSource {
   previewUrl?: string
 }
 
+export interface CitationRef {
+  label: string // "[p7:c12]" or "[p7:image]"
+  documentId: string
+  page: number
+}
+
 export interface StoredChatMessage {
   id: string
   type: 'user' | 'assistant'
   content: string
   timestamp: string
+  citations?: CitationRef[]
 }
 
 export interface ChatHistoryItem {
@@ -29,24 +36,33 @@ export interface ChatHistoryItem {
   messages: StoredChatMessage[]
 }
 
-const defaultSources: UploadedSource[] = [
-  {
-    id: 'default-ael-earnings-presentation',
-    name: 'AEL_Earnings_Presentation_Q2-FY26_copy.pdf',
-    size: 2523226,
-    status: 'completed',
-    uploadedAt: 'Default document',
-    previewUrl: '/api/preview/default-ael-earnings-presentation',
-  },
-]
+interface ApiDocument {
+  id: string
+  name: string
+  size: number
+  has_pdf: boolean
+}
+
+// An API older than the PDF preview returns bare document ids; show those without a preview.
+const toSource = (doc: ApiDocument | string): UploadedSource =>
+  typeof doc === 'string'
+    ? { id: doc, name: doc, size: 0, status: 'completed', uploadedAt: 'Indexed' }
+    : {
+        id: doc.id,
+        name: doc.name,
+        size: doc.size ?? 0,
+        status: 'completed',
+        uploadedAt: 'Indexed',
+        previewUrl: doc.has_pdf ? `/api/preview/${encodeURIComponent(doc.id)}` : undefined,
+      }
 
 const CHAT_HISTORY_STORAGE_KEY = 'powermind-chat-history'
 const emptyChatMessages: StoredChatMessage[] = []
 
 export default function Home() {
-  const [sources, setSources] = useState<UploadedSource[]>(defaultSources)
+  const [sources, setSources] = useState<UploadedSource[]>([])
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([defaultSources[0].id])
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([])
   const [chatHistory, setChatHistory] = useState<ChatHistoryItem[]>([])
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
   const [chatDraftKey, setChatDraftKey] = useState(0)
@@ -55,6 +71,19 @@ export default function Home() {
   const [previewSource, setPreviewSource] = useState<UploadedSource | null>(null)
   const [previewWidth, setPreviewWidth] = useState(480)
   const [isResizingPreview, setIsResizingPreview] = useState(false)
+
+  // Clicking a citation opens that document in the preview pane at the cited page.
+  const openCitation = useCallback(
+    (documentId: string, page: number) => {
+      const source = sources.find((item) => item.id === documentId)
+      const base = source?.previewUrl ?? `/api/preview/${encodeURIComponent(documentId)}`
+      setPreviewSource({
+        ...(source ?? { id: documentId, name: documentId, size: 0, status: 'completed' as const, uploadedAt: '' }),
+        previewUrl: `${base.split('#')[0]}#page=${page}`,
+      })
+    },
+    [sources]
+  )
 
   const selectedSources = useMemo(
     () => sources.filter((source) => selectedSourceIds.includes(source.id)),
@@ -73,6 +102,25 @@ export default function Home() {
     () => chatHistory.find((chat) => chat.id === activeChatId) ?? null,
     [activeChatId, chatHistory]
   )
+
+  // The source list is whatever the Pramana API has indexed.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/documents', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+      .then((data: { documents: (ApiDocument | string)[] }) => {
+        if (cancelled) return
+        setSources((current) => {
+          const indexed = data.documents.map(toSource)
+          const pending = current.filter((s) => s.status !== 'completed' && !indexed.some((d) => d.id === s.id))
+          return [...indexed, ...pending]
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -213,6 +261,7 @@ export default function Home() {
             initialMessages={activeChat?.messages ?? emptyChatMessages}
             onNewChat={startNewChat}
             onMessagesChange={handleChatMessagesChange}
+            onOpenCitation={openCitation}
           />
         </div>
 
@@ -243,6 +292,7 @@ export default function Home() {
 
             <div className="flex-1 bg-[#111319] p-4 pl-6">
               <iframe
+                key={previewSource.previewUrl}
                 title={previewSource.name}
                 src={previewSource.previewUrl ?? `/api/preview/${previewSource.id}`}
                 className="h-full w-full rounded-[22px] border border-[#313641] bg-white"

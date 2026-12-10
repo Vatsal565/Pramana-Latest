@@ -10,6 +10,7 @@ from powermind_rag.schema import RetrievedChunk
 
 NOT_FOUND = "Not found in the document."
 FALLBACK_NOT_FOUND = "Fallback: Not found in the document."
+SMALL_TALK_REPLY = "Hi! Ask me a question about the indexed documents, and I'll answer with page citations."
 CHUNK_CHARS_FOR_GRADING = 900
 CHUNK_CHARS_FOR_ANSWER = 1800
 
@@ -42,6 +43,21 @@ PASSAGES:
 {listing}"""
         raw = self.client.chat(self.model, prompt, json_mode=True, max_tokens=40 + 12 * len(chunks))
         return parse_scores(raw, len(chunks))
+
+    # ------------------------------------------------------------- intent
+    def needs_documents(self, query: str) -> bool:
+        """False for greetings, thanks and small talk, which must not be answered from a random chunk."""
+        prompt = f"""Classify the user's message for a question-answering system over company documents.
+"documents": it asks for information, facts, figures, a summary or an explanation, however short.
+"chat": a greeting, thanks, farewell or small talk that asks for no information.
+Return JSON only: {{"intent": "documents" or "chat"}}
+
+MESSAGE: {query}"""
+        raw = self.client.chat(self.model, prompt, json_mode=True, max_tokens=20)
+        try:
+            return json.loads(raw).get("intent") != "chat"
+        except (json.JSONDecodeError, AttributeError):
+            return True  # when unsure, search the documents
 
     # ------------------------------------------------------------- rewrite
     def rewrite(self, query: str, last_query: str, rejected: list[RetrievedChunk]) -> str:

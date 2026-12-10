@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       message: data.answer,
       sources: data.citations,
+      pages: data.pages ?? [],
       trace: data.trace,
       timestamp: new Date().toISOString(),
     })

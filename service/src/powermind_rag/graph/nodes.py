@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 from powermind_rag.graph.state import RAGGraphState
-from powermind_rag.llm_tasks import FALLBACK_NOT_FOUND, NOT_FOUND
+from powermind_rag.llm_tasks import FALLBACK_NOT_FOUND, NOT_FOUND, SMALL_TALK_REPLY
 from powermind_rag.retrieval import keyword_terms
 
 MAX_QUERY_REWRITES = 2  # corrective retrieval loop: grade -> rewrite -> retrieve
@@ -28,7 +28,11 @@ class RAGGraphNodes:
 
     # 1 ------------------------------------------------------------------
     def analyze_query(self, state: RAGGraphState) -> RAGGraphState:
+        if not self.app.llm.needs_documents(state["query"]):
+            # small talk ("hi", "thanks") skips retrieval: any chunk would be an unrelated answer
+            return {"answer": SMALL_TALK_REPLY, "small_talk": True, "citations": [], "trace": ["analyze_query"]}
         return {
+            "small_talk": False,
             "search_query": state["query"],
             "keyword_terms": keyword_terms(state["query"]),
             "rewrite_count": 0,
@@ -53,10 +57,18 @@ class RAGGraphNodes:
 
     # 3 ------------------------------------------------------------------
     def grade_documents(self, state: RAGGraphState) -> RAGGraphState:
-        """CRAG: the local LLM scores every candidate 0..1; keep those >= threshold."""
+        """CRAG: the local LLM scores every candidate 0..1.
+
+        Chunks >= relevance_threshold (0.5, "related") go to the answer model, but only when at
+        least one chunk reaches answer_threshold (0.9, "contains the answer"). Related-only chunks
+        are not enough on their own: an answer built from them is an unrelated fact (asked "hi",
+        the model answered with the rights-issue amount). Otherwise the query is rewritten.
+        """
         candidates = state.get("candidates", [])
         scores = self.app.llm.grade(state["query"], candidates)
         supported = [c for c, s in zip(candidates, scores, strict=True) if s >= self.settings.relevance_threshold]
+        if not any(s >= self.settings.answer_threshold for s in scores):
+            supported = []
         return {
             "grades": [(c.chunk_id, round(s, 2)) for c, s in zip(candidates, scores, strict=True)],
             "supported": supported,
@@ -124,17 +136,23 @@ class RAGGraphNodes:
     def visual_fallback(self, state: RAGGraphState) -> RAGGraphState:
         """Text could not answer: show the top candidate pages to the VLM (NVIDIA -> Gemini)."""
         pages: list[tuple[int, Any]] = []
-        seen: set[tuple[str, int]] = set()
+        seen: list[tuple[str, int]] = []
         for chunk in state.get("candidates", []):
             key = (chunk.document_id, chunk.page_number)
             image = self.app.page_image(*key)
             if key not in seen and image is not None:
-                seen.add(key)
+                seen.append(key)
                 pages.append((chunk.page_number, image))
             if len(pages) == MAX_FALLBACK_PAGES:
                 break
         answer = self.app.vlm.answer_from_pages(state["query"], pages) if pages else NOT_FOUND
-        return {"answer": answer, "used_visual_fallback": True, "citations": [], "trace": ["visual_fallback"]}
+        return {
+            "answer": answer,
+            "used_visual_fallback": True,
+            "fallback_pages": seen,
+            "citations": [],
+            "trace": ["visual_fallback"],
+        }
 
     # 8 ------------------------------------------------------------------
     def finalize(self, state: RAGGraphState) -> RAGGraphState:
@@ -148,6 +166,10 @@ class RAGGraphNodes:
 
 
 # ---------------------------------------------------------------- routing
+def route_after_analysis(state: RAGGraphState) -> str:
+    return "small_talk" if state.get("small_talk") else "search"
+
+
 def route_after_grading(state: RAGGraphState) -> str:
     if state.get("supported"):
         return "relevant"

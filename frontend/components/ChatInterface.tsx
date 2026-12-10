@@ -2,13 +2,35 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { ImagePlus, MoreVertical, Plus, Send } from 'lucide-react'
-import type { StoredChatMessage } from '@/app/page'
+import type { CitationRef, StoredChatMessage } from '@/app/page'
 
 interface Message {
   id: string
   type: 'user' | 'assistant'
   content: string
   timestamp: Date
+  citations?: CitationRef[]
+}
+
+interface ApiCitation {
+  citation: string
+  document_id: string
+  page: number
+}
+
+const CITATION_LABEL = /\[p(\d+):(c\d+|image)\]/g
+
+// Map each label in the answer to a document and page: chunk labels come with the API's citations,
+// [pN:image] labels resolve against the pages the page-image fallback read.
+const toCitationRefs = (answer: string, citations: ApiCitation[], pages: { document_id: string; page: number }[]) => {
+  const refs: CitationRef[] = citations.map((c) => ({ label: c.citation, documentId: c.document_id, page: c.page }))
+  for (const match of Array.from(answer.matchAll(CITATION_LABEL))) {
+    if (match[2] !== 'image' || refs.some((r) => r.label === match[0])) continue
+    const page = Number(match[1])
+    const hit = pages.find((p) => p.page === page)
+    if (hit) refs.push({ label: match[0], documentId: hit.document_id, page })
+  }
+  return refs
 }
 
 interface ChatInterfaceProps {
@@ -16,6 +38,7 @@ interface ChatInterfaceProps {
   initialMessages?: StoredChatMessage[]
   onNewChat?: () => void
   onMessagesChange?: (messages: StoredChatMessage[], titleHint: string) => void
+  onOpenCitation?: (documentId: string, page: number) => void
 }
 
 const getSelectionLabel = (selectedSources: Array<{ id: string; name: string }>) => {
@@ -49,6 +72,7 @@ export default function ChatInterface({
   initialMessages = [],
   onNewChat = () => {},
   onMessagesChange = () => {},
+  onOpenCitation = () => {},
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -100,16 +124,18 @@ export default function ChatInterface({
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMessage.content }),
+        // One selected document filters retrieval to it; otherwise every indexed document is searched.
+        body: JSON.stringify({
+          message: userMessage.content,
+          documentId: selectedSources.length === 1 ? selectedSources[0].id : null,
+        }),
       })
       const data = await response.json()
-      const citations: { citation: string }[] = data.sources ?? []
-      const content = response.ok
-        ? data.message + (citations.length ? `\n\nSources: ${citations.map((c) => c.citation).join(', ')}` : '')
-        : `Error: ${data.error ?? 'request failed'}`
+      const content: string = response.ok ? data.message : `Error: ${data.error ?? 'request failed'}`
+      const citations = response.ok ? toCitationRefs(content, data.sources ?? [], data.pages ?? []) : []
       setMessages((prev) => [
         ...prev,
-        { id: (Date.now() + 1).toString(), type: 'assistant', content, timestamp: new Date() },
+        { id: (Date.now() + 1).toString(), type: 'assistant', content, timestamp: new Date(), citations },
       ])
     } catch {
       setMessages((prev) => [
@@ -179,7 +205,25 @@ export default function ChatInterface({
                     : 'border border-[#313641] bg-[#23272f] text-gray-100 shadow-[0_10px_20px_rgba(0,0,0,0.12)]'
                 }`}
               >
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                  {renderWithCitations(message.content, message.citations ?? [], onOpenCitation)}
+                </p>
+                {message.citations && message.citations.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2 border-t border-[#313641] pt-2 text-xs">
+                    <span className="text-gray-400">Sources:</span>
+                    {dedupeByPage(message.citations).map((ref) => (
+                      <button
+                        key={`${ref.documentId}-${ref.page}`}
+                        type="button"
+                        onClick={() => onOpenCitation(ref.documentId, ref.page)}
+                        className="rounded-full border border-[#3a3f49] bg-[#2a2f37] px-2 py-0.5 text-[#b9a7ff] transition hover:bg-[#333944]"
+                        title={`Open ${ref.documentId} at page ${ref.page}`}
+                      >
+                        {shortName(ref.documentId)} · p{ref.page}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <span className="mt-2 block text-xs opacity-70">{message.timestamp.toLocaleTimeString()}</span>
               </div>
             </div>
@@ -234,4 +278,41 @@ export default function ChatInterface({
       </div>
     </div>
   )
+}
+
+const shortName = (documentId: string) => documentId.replace(/[_-]?copy$/i, '').replace(/_/g, ' ')
+
+const dedupeByPage = (refs: CitationRef[]) =>
+  refs.filter((ref, i) => refs.findIndex((r) => r.documentId === ref.documentId && r.page === ref.page) === i)
+
+function renderWithCitations(
+  content: string,
+  citations: CitationRef[],
+  onOpen: (documentId: string, page: number) => void
+) {
+  const parts: React.ReactNode[] = []
+  let last = 0
+  for (const match of Array.from(content.matchAll(CITATION_LABEL))) {
+    const index = match.index ?? 0
+    parts.push(content.slice(last, index))
+    const ref = citations.find((c) => c.label === match[0])
+    parts.push(
+      ref ? (
+        <button
+          key={index}
+          type="button"
+          onClick={() => onOpen(ref.documentId, ref.page)}
+          className="mx-0.5 rounded bg-[#2f3550] px-1 font-mono text-xs text-[#b9a7ff] underline-offset-2 hover:underline"
+          title={`Open ${ref.documentId} at page ${ref.page}`}
+        >
+          {match[0]}
+        </button>
+      ) : (
+        match[0]
+      )
+    )
+    last = index + match[0].length
+  }
+  parts.push(content.slice(last))
+  return parts
 }

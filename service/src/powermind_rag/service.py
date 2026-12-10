@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import shutil
 from functools import cached_property
 from pathlib import Path
 from time import perf_counter
 
 from powermind_rag.config import Settings
+from powermind_rag.document import document_id_for
 from powermind_rag.ingest import Ingestor
 from powermind_rag.llm_tasks import LLMTasks
 from powermind_rag.ocr import GlmOcr
@@ -15,6 +17,8 @@ from powermind_rag.retrieval import HybridRetriever, keyword_terms
 from powermind_rag.schema import Answer, RetrievedChunk
 from powermind_rag.store import PineconeIndex, load_all_chunks
 from powermind_rag.vlm import GeminiVLM, NvidiaVLM, PageVLM
+
+SOURCE_PDF = "source.pdf"
 
 
 class Pramana:
@@ -82,6 +86,8 @@ class Pramana:
             self.log,
         )
         report = ingestor.ingest_pdf(pdf_path)
+        # keep the original PDF next to its chunks so the frontend can preview it
+        shutil.copy2(pdf_path, self.settings.storage_dir / str(report["document_id"]) / SOURCE_PDF)
         self._retriever = None  # rebuild BM25 with the new chunks
         return report
 
@@ -101,6 +107,7 @@ class Pramana:
             citations=state.get("citations", []),
             is_fallback=state.get("is_fallback", False),
             used_visual_fallback=state.get("used_visual_fallback", False),
+            pages=state.get("fallback_pages", []) if state.get("used_visual_fallback") else [],
             trace=state.get("trace", []),
             verifier_report=state.get("verifier_report", {}),
             seconds=perf_counter() - start,
@@ -108,3 +115,30 @@ class Pramana:
 
     def documents(self) -> list[str]:
         return sorted(p.parent.name for p in self.settings.storage_dir.glob("*/chunks.json"))
+
+    def document_details(self) -> list[dict[str, object]]:
+        """Ingested documents for the frontend: id, file name, size and whether a PDF can be previewed."""
+        details = []
+        for document_id in self.documents():
+            pdf = self.document_pdf(document_id)
+            details.append(
+                {
+                    "id": document_id,
+                    "name": pdf.name if pdf else f"{document_id}.pdf",
+                    "size": pdf.stat().st_size if pdf else 0,
+                    "has_pdf": pdf is not None,
+                }
+            )
+        return details
+
+    def document_pdf(self, document_id: str) -> Path | None:
+        """The original PDF: the copy saved at ingestion, else a file in the data folder with this id."""
+        if document_id not in self.documents():
+            return None  # only ingested ids, never a caller-supplied path
+        saved = self.settings.storage_dir / document_id / SOURCE_PDF
+        if saved.exists():
+            return saved
+        for pdf in sorted(self.settings.data_dir.glob("*.pdf")):
+            if document_id_for(pdf) == document_id:
+                return pdf
+        return None

@@ -23,7 +23,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import RetryPolicy
 
-from powermind_rag.graph.nodes import RAGGraphNodes, route_after_grading, route_after_validation
+from powermind_rag.graph.nodes import RAGGraphNodes, route_after_analysis, route_after_grading, route_after_validation
 from powermind_rag.graph.retry import is_transient_error
 from powermind_rag.graph.state import RAGGraphState
 
@@ -63,7 +63,9 @@ def build_rag_graph(app: Any, retry_policy: RetryPolicy | None = None, checkpoin
     builder.add_node("finalize", nodes.finalize)
 
     builder.add_edge(START, "analyze_query")
-    builder.add_edge("analyze_query", "retrieve")
+    builder.add_conditional_edges(
+        "analyze_query", route_after_analysis, {"search": "retrieve", "small_talk": "finalize"}
+    )
     builder.add_edge("retrieve", "grade_documents")
     builder.add_conditional_edges(
         "grade_documents",

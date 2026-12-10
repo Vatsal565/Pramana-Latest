@@ -11,7 +11,7 @@ from langgraph.types import RetryPolicy
 
 from powermind_rag.graph import build_rag_graph
 from powermind_rag.graph.retry import is_transient_error
-from powermind_rag.llm_tasks import NOT_FOUND
+from powermind_rag.llm_tasks import NOT_FOUND, SMALL_TALK_REPLY
 from powermind_rag.schema import RetrievedChunk
 
 FAST_RETRY = RetryPolicy(max_attempts=3, initial_interval=0.0, jitter=False, retry_on=is_transient_error)
@@ -32,6 +32,9 @@ class FakeRetriever:
 class FakeLLM:
     def __init__(self, scores, answers):
         self.scores, self.answers, self.prompts = scores, list(answers), []
+
+    def needs_documents(self, query):
+        return query.strip().lower() not in {"hi", "thanks"}
 
     def grade(self, query, chunks):
         return [self.scores.get(c.chunk_id, 0.0) for c in chunks]
@@ -58,7 +61,7 @@ class FakeVLM:
 
 def make_app(hits, scores, answers, vlm_answer=NOT_FOUND, verifier=None):
     return SimpleNamespace(
-        settings=SimpleNamespace(retriever_top_k=12, final_top_k=8, relevance_threshold=0.5),
+        settings=SimpleNamespace(retriever_top_k=12, final_top_k=8, relevance_threshold=0.5, answer_threshold=0.9),
         retriever=FakeRetriever(hits),
         llm=FakeLLM(scores, answers),
         vlm=FakeVLM(vlm_answer),
@@ -154,3 +157,25 @@ def test_not_found_inside_a_table_cell_still_routes_to_visual():
     hedged = "| Metric | H1-26 |\n|---|---|\n| Income | Not found in the document |"
     state = run(make_app(lambda q: [EBITDA], {"doc:c1": 0.9}, [hedged], vlm_answer="7,688 [p3:image]"))
     assert state["trace"][-2:] == ["visual_fallback", "finalize"]
+
+
+def test_small_talk_skips_retrieval():
+    app = make_app(lambda q: [EBITDA], {"doc:c1": 0.9}, ["should not be used [p3:c1]"])
+    state = build_rag_graph(app, retry_policy=FAST_RETRY).invoke({"query": "hi", "trace": []})
+    assert state["trace"] == ["analyze_query", "finalize"]
+    assert state["answer"] == SMALL_TALK_REPLY and state["citations"] == []
+    assert app.llm.prompts == []
+
+
+def test_related_only_chunks_do_not_reach_the_answer_model():
+    """0.5 = related but incomplete: without a chunk that holds the answer, rewrite, then read the pages."""
+    app = make_app(lambda q: [EBITDA, NOISE], {"doc:c1": 0.5, "doc:c2": 0.5}, ["unrelated fact [p3:c1]"])
+    state = run(app)
+    assert "generate" not in state["trace"]
+    assert state["trace"].count("rewrite_query") == 2 and state["trace"][-2:] == ["visual_fallback", "finalize"]
+
+
+def test_related_chunks_ride_along_with_an_answering_chunk():
+    app = make_app(lambda q: [EBITDA, NOISE], {"doc:c1": 1.0, "doc:c2": 0.5}, ["Rs 7,688 crore [p3:c1]"])
+    state = run(app)
+    assert [c.chunk_id for c in state["supported"]] == ["doc:c1", "doc:c2"]
