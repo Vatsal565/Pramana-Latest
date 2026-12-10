@@ -41,3 +41,13 @@ def test_final_answer_strips_reasoning():
     raw = "The user wants X.\n1. Look at image 1...\nFINAL ANSWER: 73.97% [p6:image]"
     assert final_answer(raw) == "73.97% [p6:image]"
     assert final_answer("Not found in the document.") == "Not found in the document."
+
+
+def test_page_answer_needs_quoted_evidence():
+    from powermind_rag.vlm import grounded_answer
+
+    ok = 'Looking at p6.\nEVIDENCE: "Adani Family 73.97%"\nFINAL ANSWER: 73.97% [p6:image]'
+    assert grounded_answer(ok) == "73.97% [p6:image]"
+    assert grounded_answer("FINAL ANSWER: investor.ael@adani.com") == "Not found in the document."
+    assert grounded_answer("EVIDENCE: none\nFINAL ANSWER: investor.ael@adani.com") == "Not found in the document."
+    assert grounded_answer("EVIDENCE: x\nFINAL ANSWER: Not found in the document.") == "Not found in the document."

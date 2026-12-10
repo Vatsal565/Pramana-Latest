@@ -12,10 +12,10 @@ def document_id_for(path: Path) -> str:
     return re.sub(r"[^a-zA-Z0-9_.-]+", "_", path.stem).strip("_")
 
 
-def extract_page_texts(pdf_path: Path) -> list[str]:
-    """Body text per page, in reading order (index 0 = page 1)."""
+def extract_page_texts(pdf_path: Path, sort: bool = True) -> list[str]:
+    """Body text per page (index 0 = page 1); sort=True gives reading order."""
     with pymupdf.open(pdf_path) as doc:
-        return [page.get_text("text", sort=True).strip() for page in doc]
+        return [page.get_text("text", sort=sort).strip() for page in doc]
 
 
 def render_pages(pdf_path: Path, output_dir: Path, dpi: int = 150) -> list[Path]:

@@ -24,12 +24,17 @@ class LLMTasks:
         """One call scores every chunk 0..1 for whether it helps answer the query."""
         if not chunks:
             return []
+        # Passages are numbered from 1 and the example shows only the format: with a concrete example
+        # ({"0": 0.0, "1": 1.0}) the model copied it, so passage 0 always scored 0.0.
         listing = "\n\n".join(
-            f"[{i}] (page {c.page_number}, {c.source}) {c.text[:CHUNK_CHARS_FOR_GRADING]}" for i, c in enumerate(chunks)
+            f"[{i}] (page {c.page_number}, {c.source}) {c.text[:CHUNK_CHARS_FOR_GRADING]}"
+            for i, c in enumerate(chunks, start=1)
         )
         prompt = f"""Grade how useful each numbered passage is for answering the question.
 1.0 = contains the answer or a required fact, 0.5 = related but incomplete, 0.0 = unrelated.
-Return JSON only: {{"scores": {{"0": 0.0, "1": 1.0, ...}}}} with one entry per passage.
+A passage that states the requested figure for the requested segment and period is 1.0, even if it is long.
+Return JSON only, one entry per passage, keyed by its number:
+{{"scores": {{"<passage number>": <score>, ...}}}}
 
 QUESTION: {query}
 
@@ -89,6 +94,6 @@ def parse_scores(raw: str, count: int) -> list[float]:
             index, score = int(key), float(value)
         except (TypeError, ValueError):
             continue
-        if 0 <= index < count:
-            scores[index] = max(0.0, min(1.0, score))
+        if 1 <= index <= count:  # passages are numbered from 1
+            scores[index - 1] = max(0.0, min(1.0, score))
     return scores

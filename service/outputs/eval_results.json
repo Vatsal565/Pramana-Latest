@@ -1,0 +1,213 @@
+[
+  {
+    "question": "what is EBIDTA CAGR for CAT(FFO) in adani portfolio",
+    "answer": "EBITDA CAGR for CAT(FFO) in Adani portfolio is 32%. [p7:c19]",
+    "citations": [
+      "[p7:c19]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 20.52
+  },
+  {
+    "question": "What is the Adani Family's equity stake in AEL as shown in the portfolio structure diagram?",
+    "answer": "The Adani Family's equity stake in AEL is 73.97%. [p6:c15]",
+    "citations": [
+      "[p6:c15]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 11.39
+  },
+  {
+    "question": "According to the ARTL Roads construction activity table, what was the lane-km construction volume in Q2-26 and what was the year-on-year change?",
+    "answer": "| Activity | Q2-26 | Year-on-Year Change |\n|---------|-------|---------------------|\n| Construction (in Lane-KM) | 456.1 | 153% |\n\n[p19:c60]",
+    "citations": [
+      "[p19:c60]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 16.28
+  },
+  {
+    "question": "Navi Mumbai Airport was just inaugurated — how soon can I expect it to contribute to the company's revenues?",
+    "answer": "| Feature | Value | Source |\n|--------|-------|--------|\n| Inauguration date of Navi Mumbai Airport | 08th October 2025 | [p1:c2] |\n| Commencement of operations | Q3 FY26 | [p1:c2], [p3:c10] |\n\nThe Navi Mumbai Airport was inaugurated on 08th October 2025 and is set to commence operations from Q3 FY26. Therefore, it can be expected to contribute to the company's revenues starting in Q3 FY26.",
+    "citations": [
+      "[p1:c2]",
+      "[p3:c10]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 18.41
+  },
+  {
+    "question": "What is the total income of incubating business of H1-25?",
+    "answer": "| Metric | Value |\n|-------|-------|\n| Total Income of Incubating Businesses H1-25 | 17,287 ₹ crore [p2:c3] |",
+    "citations": [
+      "[p2:c3]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 25.76
+  },
+  {
+    "question": "In the Adani Portfolio overview infographic on page 6, under which exact parent category column is 'NDTV' placed, and what is the exact promoter holding percentage shown next to it?",
+    "answer": "| Parent Category | Promoter Holding Percentage |\n|----------------|-----------------------------|\n| Other | 64.71% |\n\nNDTV is placed under the \"Other\" parent category, and the exact promoter holding percentage shown next to it is 64.71%. [p6:c15]",
+    "citations": [
+      "[p6:c15]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 13.39
+  },
+  {
+    "question": "What are the major business segments discussed in the document?",
+    "answer": "| Business Segment | Source |\n|-----------------|--------|\n| Integrated Resources Management | [p15:c106] |\n| Mining Services | [p15:c106] |\n| Commercial Mining | [p15:c106] |\n| New Energy Ecosystem | [p15:c106] |\n| Airport | [p15:c106] |\n| Road | [p15:c106] |\n| Others | [p15:c106] |\n| ANIL Ecosystem | [p28:c93] |\n| Data Center | [p28:c93] |\n| Airports | [p28:c93] |\n| Mining Services | [p28:c93] |\n| ANIL Green H2 Ecosystem | [p3:c7] |\n| AAHL Airports | [p3:c7] |\n| ARTl Roads | [p3:c7] |\n\nNote: The segments listed in the document include both direct segment names and sub-segments. The major business segments discussed are: Integrated Resources Management, Mining Services, Commercial Mining, New Energy Ecosystem, Airport, Road, Others, ANIL Ecosystem, Data Center, Airports, and ARTl Roads. These are derived from the segment-wise revenue and performance data provided in the context.",
+    "citations": [
+      "[p15:c106]",
+      "[p28:c93]",
+      "[p3:c7]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 27.49
+  },
+  {
+    "question": "What is the consolidated total income in H1-26?",
+    "answer": "| Segment             | H1-26 Total Income (₹ crore) |\n|---------------------|------------------------------|\n| Consolidated       | 44,281                      |\n| ANIL Ecosystem     | 7,233                       |\n| Airports           | 5,882                       |\n| IRM                | 14,899                      |\n| Mining Service     | 2,247                       |\n\nThe consolidated total income in H1-26 is 44,281 ₹ crore. [p22:c73]",
+    "citations": [
+      "[p22:c73]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 31.88
+  },
+  {
+    "question": "What drivers are mentioned for EBITDA changes in H1-26?",
+    "answer": "| Driver | Description |\n|-------|-------------|\n| Decrease in trade volume and price volatility in IRM and Commercial Mining | [p2:c2] |\n| Growth momentum in Incubating businesses led by Airports | [p2:c2] |\n| Unlock of EBITDA from large infra assets (Navi Mumbai Airport, Copper Plant, Ganga Expressway) | [p2:c2] |",
+    "citations": [
+      "[p2:c2]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 28.75
+  },
+  {
+    "question": "What is the CEO's email address?",
+    "answer": "Not found in the document.",
+    "citations": [],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "visual_fallback",
+      "finalize"
+    ],
+    "used_visual_fallback": true,
+    "seconds": 28.46
+  },
+  {
+    "question": "Summarize airport performance in H1-26.",
+    "answer": "| Metric | H1-25 | H1-26 | Change | [p16:c50] |\n|---|---|---|---|---|\n| Pax (Mn) | 45.1 | 46.0 | +2% | [p16:c50] |\n| ATM ('000) | 305.4 | 301.7 | -1% | [p16:c50] |\n| Cargo (L-MT) | 5.5 | 5.7 | +4% | [p16:c50] |",
+    "citations": [
+      "[p16:c50]"
+    ],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "generate",
+      "validate_answer",
+      "finalize"
+    ],
+    "used_visual_fallback": false,
+    "seconds": 38.16
+  },
+  {
+    "question": "Break that down into passenger and cargo changes.",
+    "answer": "Passengers: Q2-25 22.3 Mn to Q2-26 22.6 Mn; H1-25 45.1 Mn to H1-26 46.0 Mn. Cargo: Q2-25 2.8 Lacs MT to Q2-26 2.9 Lacs MT; H1-25 5.5 Lacs MT to H1-26 5.7 Lacs MT.",
+    "citations": [],
+    "trace": [
+      "analyze_query",
+      "retrieve",
+      "grade_documents",
+      "generate",
+      "validate_answer",
+      "generate",
+      "validate_answer",
+      "visual_fallback",
+      "finalize"
+    ],
+    "used_visual_fallback": true,
+    "seconds": 43.44
+  }
+]

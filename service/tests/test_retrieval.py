@@ -27,8 +27,10 @@ def test_hybrid_search_without_dense_index_uses_keyword_and_bm25():
 
 
 def test_parse_scores_handles_json_and_loose_text():
-    assert parse_scores('{"scores": {"0": 0.9, "1": 0.1}}', 2) == [0.9, 0.1]
-    assert parse_scores('scores: "0": 1, "2": 0.5', 3) == [1.0, 0.0, 0.5]
+    # passages are numbered from 1 in the grading prompt
+    assert parse_scores('{"scores": {"1": 0.9, "2": 0.1}}', 2) == [0.9, 0.1]
+    assert parse_scores('scores: "1": 1, "3": 0.5', 3) == [1.0, 0.0, 0.5]
+    assert parse_scores('{"scores": {"0": 1.0, "4": 1.0}}', 3) == [0.0, 0.0, 0.0]  # out of range ignored
 
 
 def test_rare_term_beats_many_common_words():

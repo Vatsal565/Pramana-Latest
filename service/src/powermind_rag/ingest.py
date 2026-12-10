@@ -6,6 +6,9 @@
                     chart/infographic data, tables)
   = one combined page text -> chunks -> qwen3-embedding -> Pinecone (+ local BM25/keyword)
 
+Before chunking, page furniture (letterheads, CIN/address footers, icon alt text) is removed
+from the PDF text; every chunk is prefixed with "<document>, page N - <page title>".
+
 OCR and VLM outputs are cached per page (ocr_tables.json, visual_page_analysis.json),
 so re-ingesting only re-chunks and re-embeds. Delete a cache file to re-run it.
 """
@@ -17,7 +20,13 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from powermind_rag.chunking import chunk_page, normalize_for_dedupe
+from powermind_rag.chunking import (
+    chunk_page,
+    context_header,
+    normalize_for_dedupe,
+    page_title,
+    strip_page_furniture,
+)
 from powermind_rag.document import document_id_for, extract_page_texts, render_pages
 from powermind_rag.schema import Chunk
 from powermind_rag.store import save_chunks
@@ -78,7 +87,7 @@ class Ingestor:
         context = context or pdf_path.stem.replace("_", " ")
         base = self.storage_dir / document_id
         images = render_pages(pdf_path, base / "pages")
-        texts = extract_page_texts(pdf_path)
+        texts = strip_page_furniture(extract_page_texts(pdf_path), extract_page_texts(pdf_path, sort=False))
 
         tables = self._per_page(base / "ocr_tables.json", images, "OCR", lambda img, n: self.ocr.tables(img))
         analyses = self._per_page(
@@ -92,12 +101,12 @@ class Ingestor:
         seen: set[str] = set()
         for number, text in enumerate(texts, start=1):
             analysis = analysis_for_index(analyses.get(str(number)) or "", text)
-            page = combined_text(text, "\n\n".join(tables.get(str(number)) or []), analysis)
-            for kind, chunk in chunk_page(page):
+            header = context_header(pdf_path.stem, number, page_title(text))
+            for kind, chunk in chunk_page(combined_text(text, analysis), tables.get(str(number)) or []):
                 key = normalize_for_dedupe(chunk)
                 if key and key not in seen:
                     seen.add(key)
-                    drafts.append((number, kind, chunk))
+                    drafts.append((number, kind, f"{header}\n{chunk}"))
 
         vectors = self.embed([text for _, _, text in drafts])
         chunks = [

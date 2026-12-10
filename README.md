@@ -45,7 +45,7 @@ service/src/powermind_rag/
   service.py        Pramana: the one object the CLI, API and MCP server use
   graph/            LangGraph: state, 8 nodes, builder, retry policy
   ingest.py         per-page text + OCR + VLM -> chunks -> embeddings -> Pinecone
-  chunking.py       sentence-safe splitter, table handling
+  chunking.py       sentence-safe splitter, captioned tables, filler + page-furniture removal
   retrieval.py      keyword + BM25 + Pinecone, RRF
   llm_tasks.py      CRAG grading, query rewrite, cited answers (Ollama)
   verifier.py       LettuceDetect

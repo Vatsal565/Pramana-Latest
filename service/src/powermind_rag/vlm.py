@@ -70,6 +70,8 @@ PAGE_ANSWER_SYSTEM = (
 
 
 FINAL_MARKER = "FINAL ANSWER:"
+EVIDENCE_MARKER = "EVIDENCE:"
+PAGE_NOT_FOUND = "Not found in the document."
 
 
 class VLMError(RuntimeError):
@@ -197,14 +199,37 @@ class PageVLM:
             f"The attached images are pages {order}, in that order.\n"
             "Answer the question using only these pages. Be concise: a short table or 1-4 sentences, "
             "with [pN:image] after each fact.\n"
+            "The answer must match every qualifier in the question: the person or role, company, metric, "
+            "segment and period. A value shown for a different person, role, metric, segment or period is "
+            "not the answer, even if it is the closest thing on the page.\n"
+            f"Before the final line, write a line starting with '{EVIDENCE_MARKER}' that copies the exact words "
+            "from the page that answer the question, including the words that tie the value to what was asked.\n"
             f"End your reply with a line that starts with '{FINAL_MARKER}' followed by the answer. "
-            f"If the answer is not visible, write: {FINAL_MARKER} Not found in the document.\n\nQUESTION: {query}"
+            f"If no words on the pages answer the question, write: {EVIDENCE_MARKER} none\n"
+            f"{FINAL_MARKER} Not found in the document.\n\nQUESTION: {query}"
         )
         raw = self.generate(prompt, [p for _, p in pages], system=PAGE_ANSWER_SYSTEM, max_tokens=2048)
-        return final_answer(raw)
+        return grounded_answer(raw)
 
 
 def final_answer(raw: str) -> str:
     """The model sometimes writes its reasoning first; keep only what follows the last marker."""
     head, marker, tail = raw.rpartition(FINAL_MARKER)
     return tail.strip() if marker and tail.strip() else raw.strip()
+
+
+def grounded_answer(raw: str) -> str:
+    """Final answer from a page-image reply, kept only when the model quoted evidence for it.
+
+    Without the evidence line the model can return the nearest value on the page for a different
+    person, metric or period (an investor-relations email offered as "the CEO's email").
+    """
+    answer = final_answer(raw)
+    if "not found" in answer.lower():
+        return PAGE_NOT_FOUND
+    head = raw.rpartition(FINAL_MARKER)[0]
+    _, marker, evidence = head.rpartition(EVIDENCE_MARKER)
+    evidence = evidence.strip().strip('"').strip()
+    if not marker or not evidence or evidence.lower().rstrip(".") in {"none", "n/a", "not found"}:
+        return PAGE_NOT_FOUND
+    return answer

@@ -1,4 +1,15 @@
-from powermind_rag.chunking import chunk_page, chunk_prose, chunk_table, extract_tables, split_sentences
+from powermind_rag.chunking import (
+    chunk_page,
+    chunk_prose,
+    chunk_table,
+    context_header,
+    extract_captioned_tables,
+    extract_tables,
+    is_filler,
+    page_title,
+    split_sentences,
+    strip_page_furniture,
+)
 
 
 def test_rupee_amounts_are_not_split():
@@ -90,3 +101,79 @@ def test_loose_chart_labels_are_not_chained_as_headings():
     assert ">" not in chunk
     assert "Total Income EBITDA PBT 49,263" in chunk
 
+
+TABLE = (
+    "| Particulars | Q2 FY25 | Q2 FY26 |\n|---|---|---|\n| Total Income | 23,196 | 21,844 |\n| EBITDA | 4,354 | 3,902 |"
+)
+
+
+def test_vlm_absence_and_styling_sentences_are_filler():
+    assert is_filler("No charts, graphs, maps, icons, legends, or diagrams detected.")
+    assert is_filler("The page contains a single structured table with a dark blue header and alternating row shading.")
+    assert is_filler("No table detected.")
+    assert not is_filler("No dividend was declared for H1 FY26.")
+    assert not is_filler("The page features a pie chart of 140.1 MMTPA peak capacity.")
+
+
+def test_filler_only_section_produces_no_chunk():
+    text = (
+        "## Visual, Chart, And Infographic Data\nNo charts, graphs, maps, icons, or diagrams are present on this page."
+    )
+    assert chunk_prose(text) == []
+
+
+def test_table_caption_from_vlm_heading_and_unit_line():
+    analysis = f"## Tables\n### Table 1: Consolidated Financial Highlights\n{TABLE}"
+    assert extract_captioned_tables(analysis)[0][0] == "Consolidated Financial Highlights"
+    ocr_text = f"Consolidated Financial Highlights\n\n(Rs. in crore)\n\n{TABLE}"
+    assert extract_captioned_tables(ocr_text)[0][0] == "Consolidated Financial Highlights (Rs. in crore)"
+
+
+def test_note_line_is_not_a_caption():
+    assert extract_captioned_tables(f"Note: 1. PAT attributable to owners\n{TABLE}")[0][0] == ""
+
+
+def test_chunk_page_captions_table_adds_unit_and_drops_ocr_duplicate():
+    pdf_text = "Consolidated Financial Highlights\n(Rs. in crore)\nTotal Income\n23,196\n21,844"
+    analysis = f"## Tables\n### Table 1: Consolidated Financial Highlights\n{TABLE}"
+    ocr_subset = "| Particulars | Q2 FY25 |\n|---|---|\n| Total Income | 23,196 |"
+    chunks = chunk_page(pdf_text + "\n\n" + analysis, [ocr_subset])
+    tables = [c for k, c in chunks if k == "table"]
+    assert len(tables) == 1  # the GLM-OCR table is inside the VLM table
+    assert tables[0].startswith("Table: Consolidated Financial Highlights (Rs. in crore)\n| Particulars |")
+    assert not any("23,196" in c for k, c in chunks if k == "text")  # PDF-text row residue dropped
+
+
+def test_captionless_table_borrows_caption_from_overlapping_table():
+    wide = TABLE.replace("Q2 FY26 |", "Q2 FY26 | Note |").replace("|---|---|---|", "|---|---|---|---|")
+    wide = wide.replace("21,844 |", "21,844 | a |").replace("3,902 |", "3,902 | b |")
+    chunks = chunk_page(f"## Tables\n### Table 1: Financials\n{TABLE}", [wide])
+    [table] = [c for k, c in chunks if k == "table"]  # the captioned table is inside the wider one
+    assert table.startswith("Table: Financials\n") and "| Note |" in table
+
+
+def test_small_sections_are_packed_into_one_chunk():
+    text = "ROADS\nConstruction rose to 456.1 lane km.\n\nMINING SERVICES\nDispatch rose to 10.5 MMT in Q2."
+    assert chunk_prose(text) == [
+        "ROADS: Construction rose to 456.1 lane km. MINING SERVICES: Dispatch rose to 10.5 MMT in Q2."
+    ]
+
+
+def test_page_furniture_removed_from_every_page():
+    footer = "Adani Enterprises Ltd (CIN No : L51100GJ1993PLC019067)"
+    topics = ["Airports traffic grew", "Roads construction rose", "Mining dispatch rose", "Data center progressed"]
+    pages = [
+        f"{footer}\n{t}.\nHome outline   Hamburgersolid fill   Menu Icon with {i}" for i, t in enumerate(topics, 1)
+    ]
+    unsorted = [
+        f"{footer}\n{t}.\nHome outline\nHamburger Menu Icon with\nsolid fill\n{i}" for i, t in enumerate(topics, 1)
+    ]
+    assert strip_page_furniture(pages, unsorted) == [f"{t}." for t in topics]
+
+
+def test_page_title_and_context_header():
+    assert page_title("AEL : Primary Industry\nMining Services Portfolio") == "AEL : Primary Industry"
+    assert page_title("“With disciplined execution and strategic diversification, AEL continues to\nmore") == ""
+    assert context_header("AEL_Earnings_Presentation_Q2-FY26_copy", 20, "AEL : Primary Industry") == (
+        "AEL Earnings Presentation Q2-FY26, page 20 - AEL : Primary Industry"
+    )

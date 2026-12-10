@@ -59,11 +59,11 @@ To print the diagram generated from the compiled graph: `pramana graph-diagram`.
 | --- | --- | --- | --- |
 | `analyze_query` | `query` | `search_query`, `keyword_terms`, counters | Extracts keyword terms (quoted phrases, finance aliases like EBIDTA→EBITDA) and resets counters |
 | `retrieve` | `search_query`, `keyword_terms`, `rewrite_count` | `candidates` | Runs keyword, BM25 and Pinecone search, merges them with Reciprocal Rank Fusion (k=60) and keeps the top 8. Per-retriever `top_k = 12 × (1 + rewrite_count)`, so each retry searches deeper |
-| `grade_documents` | `query`, `candidates` | `grades`, `supported` | CRAG: one LLM call scores every candidate from 0 to 1. Chunks scoring at least 0.5 are `supported` |
+| `grade_documents` | `query`, `candidates` | `grades`, `supported` | CRAG: one LLM call scores every candidate from 0 to 1. Chunks scoring at least 0.5 are `supported`. Passages are numbered from 1 and the prompt shows only the output format (see below) |
 | `rewrite_query` | `query`, `search_query`, `candidates` | `search_query`, `keyword_terms`, `rewrite_count + 1` | Rewrites the search in report vocabulary (metric names, periods), showing the LLM the passages that failed grading. Falls back to a fixed expansion if the LLM fails |
 | `generate` | `supported`, `answer_feedback` | `answer`, `citations`, `generation_count + 1` | Grounded answer with a `[pN:cK]` label after every fact. On a retry, the rejection reason is added to the prompt |
 | `validate_answer` | `answer`, `citations` | `validation_errors`, `answer_feedback`, `verifier_report` | 1) Rejects answers with no citations or with citations to chunks the model never saw. 2) Runs **LettuceDetect** on the answer with citation labels removed: any span flagged with confidence ≥ 0.9 rejects the answer |
-| `visual_fallback` | `query`, `candidates` | `answer`, `used_visual_fallback` | Sends the top 3 candidate page images to the VLM (NVIDIA first, Gemini only if NVIDIA errors). Used when text retrieval found nothing relevant, the text answer was "not found", or 2 text answers failed validation |
+| `visual_fallback` | `query`, `candidates` | `answer`, `used_visual_fallback` | Sends the top 3 candidate page images to the VLM (NVIDIA first, Gemini only if NVIDIA errors). Used when text retrieval found nothing relevant, the text answer was "not found", or 2 text answers failed validation. The VLM must quote the page words that answer the question (`EVIDENCE:`) and match every qualifier (person/role, metric, segment, period); a reply without evidence becomes "Not found" |
 | `finalize` | everything | `answer`, `is_fallback`, `citations` | Keeps only the citations the answer actually uses. A text answer that failed validation is never returned |
 
 ## Edges
@@ -116,17 +116,33 @@ as unsupported text (0.99) even in correct answers.
 
 ## Real traces
 
-From `pramana eval` on the 3 sample PDFs (78 pages, 648 chunks): **12 of 12 correct**.
+From `pramana eval` on the 3 sample PDFs (78 pages, 380 chunks): **12 of 12 correct**.
 Local models in Ollama on an M4 with 16 GB, VLM on the NVIDIA API.
 
-| Question | Path | Answer | Time |
-| --- | --- | --- | --- |
-| Consolidated total income in H1-26? | happy path | 44,281 ₹ crore `[p2:c4]` | 17s |
-| NDTV's parent category and promoter holding (infographic)? | happy path | Other, 64.71% `[p6:c29]` | 13s |
-| ARTL lane-km construction in Q2-26 and YoY change? | happy path | 456.1, +153% | 17s |
-| Adani Family's equity stake in AEL (diagram)? | text said not found → `visual_fallback` | 73.97% (read from the diagram) | 15s |
-| Summarize airport performance in H1-26 | LettuceDetect rejected two text answers → `give_up` → `visual_fallback` | Pax 46.0 Mn (+2%), cargo 5.7 L-MT (+4%), income 5,882 | 41s |
-| CEO's email address? | not found → `visual_fallback` | Not found in the document. | 20s |
+| Question | Path | Answer |
+| --- | --- | --- |
+| Consolidated total income in H1-26? | happy path | 44,281 ₹ crore `[p2:c3]` |
+| Total income of incubating businesses in H1-25? | happy path | 17,287 ₹ crore `[p2:c3]` |
+| NDTV's parent category and promoter holding (infographic)? | happy path | Other, 64.71% `[p6:c15]` |
+| Adani Family's equity stake in AEL (diagram)? | happy path (VLM chart description is indexed) | 73.97% `[p6:c15]` |
+| EBITDA CAGR for CAT (FFO)? | happy path | 32% `[p7:c19]` |
+| Summarize airport performance in H1-26 | happy path | Pax 46.0 Mn (+2%), ATM 301.7k (-1%), cargo 5.7 L-MT (+4%) |
+| CEO's email address? | not found → `visual_fallback` | Not found in the document. |
+
+### Fixed along the way: the grader always rejected passage 0
+
+The grading prompt showed `{"scores": {"0": 0.0, "1": 1.0, ...}}` as its example, and qwen3:4b
+copied it: whatever chunk ranked first scored 0.0, and the second scored 1.0. Moving the right
+chunk from slot 0 to slot 3 changed its score from 0.0 to 0.5, which confirmed the bias. Passages are
+now numbered from 1 and the prompt shows only the format (`{"<passage number>": <score>}`).
+The best-ranked chunk is no longer thrown away.
+
+### Fixed along the way: the page-image fallback answered for the wrong person
+
+Asked for the CEO's email, the fallback returned the investor-relations email printed on the page.
+The prompt now requires the answer to match every qualifier in the question. It also requires an
+`EVIDENCE:` line copying the page words that answer it, and a reply without evidence is
+returned as "Not found". This is a general rule, not one written for this question.
 
 ### Fixed along the way: the NDTV miss
 
