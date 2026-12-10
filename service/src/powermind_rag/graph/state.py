@@ -7,11 +7,10 @@ from powermind_rag.schema import RetrievedChunk
 
 
 class RAGGraphState(TypedDict, total=False):
-    """State passed between LangGraph nodes.
+    """State passed between nodes. Each node returns only the keys it changes.
 
-    Every node returns a partial dict; LangGraph merges it into this state.
-    ``trace`` uses an ``operator.add`` reducer so each node appends its name
-    instead of overwriting the list, which gives the exact path a query took.
+    ``trace`` has an ``operator.add`` reducer: nodes append their name instead of
+    overwriting, so the final state records the exact path a question took.
     """
 
     # input
@@ -23,15 +22,12 @@ class RAGGraphState(TypedDict, total=False):
     keyword_terms: list[str]
     rewrite_count: int
 
-    # retrieve
+    # retrieve / grade_documents
     candidates: list[RetrievedChunk]
-
-    # grade_documents
     grades: list[tuple[str, float]]
     supported: list[RetrievedChunk]
 
     # generate / validate_answer
-    evidence: list[RetrievedChunk]
     answer: str
     generation_count: int
     answer_feedback: str
@@ -39,7 +35,7 @@ class RAGGraphState(TypedDict, total=False):
     verifier_report: dict[str, Any]
 
     # output
+    citations: list[RetrievedChunk]
     used_visual_fallback: bool
     is_fallback: bool
-    retrieved: list[RetrievedChunk]
     trace: Annotated[list[str], operator.add]

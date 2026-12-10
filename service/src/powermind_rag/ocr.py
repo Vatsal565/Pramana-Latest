@@ -1,85 +1,56 @@
+"""Table OCR with GLM-OCR running locally in Ollama.
+
+GLM-OCR is a 0.9B document-OCR model. Its task prompt "Table Recognition:"
+returns the page's tables (HTML or markdown); body text is already covered by
+PyMuPDF, so only tables are kept from OCR.
+
+Decoding is greedy (temperature 0) for exact digits. Greedy decoding can get stuck
+on rows of identical cells (e.g. a row of "NA" in the board-outcome ratio table),
+and Ollama aborts with "token repeat limit reached". Only then the page is retried
+with light seeded sampling, which breaks the loop and stays reproducible.
+A repeat penalty was tested and rejected: at 1.03-1.05 it still looped, and at 1.1
+it silently dropped the rows after the loop (Net Worth, PAT, EPS).
+"""
+
 from __future__ import annotations
 
-import base64
-import time
-from dataclasses import dataclass
 from pathlib import Path
 
-try:
-    from mistralai.client import Mistral
-except ImportError:  # pragma: no cover - compatibility with older mistralai layouts
-    from mistralai import Mistral
+from powermind_rag.chunking import extract_tables
+from powermind_rag.ollama_client import OllamaClient, OllamaError
+
+LOOP_RETRY_TEMPERATURES = (0.4, 0.6)
+SEED = 7
 
 
-@dataclass(frozen=True)
-class OCRTable:
-    page_number: int
-    markdown: str
-
-
-class MistralTableOCR:
-    def __init__(
-        self,
-        api_key: str | None,
-        model: str,
-        server_url: str = "https://api.mistral.ai",
-        timeout_ms: int = 120_000,
-        max_attempts: int = 3,
-    ):
-        if not api_key:
-            raise RuntimeError("MISTRAL_API_KEY is required for table OCR.")
-        self.client = Mistral(api_key=api_key, server_url=server_url, timeout_ms=timeout_ms)
+class GlmOcr:
+    def __init__(self, client: OllamaClient, model: str = "glm-ocr"):
+        self.client = client
         self.model = model
-        self.max_attempts = max_attempts
 
-    def extract_markdown_tables(self, image_paths: list[Path]) -> list[OCRTable]:
-        tables: list[OCRTable] = []
-        for page_number, path in enumerate(image_paths, start=1):
-            image_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-            response = self._process_with_retries(image_b64)
-            markdown_parts: list[str] = []
-            for page in getattr(response, "pages", []):
-                for table in getattr(page, "tables", []) or []:
-                    markdown_parts.append(getattr(table, "markdown", None) or getattr(table, "content", ""))
-                markdown_parts.append(getattr(page, "markdown", ""))
-            markdown = "\n\n".join(part for part in markdown_parts if part)
-            table_blocks = self._table_blocks(markdown)
-            content = "\n\n".join(table_blocks) if table_blocks else markdown
-            if content.strip():
-                tables.append(OCRTable(page_number=page_number, markdown=content.strip()))
-        return tables
+    def _read(self, page_image: Path, temperature: float = 0.0) -> str:
+        return self.client.chat(
+            self.model,
+            "Table Recognition:",
+            images=[page_image],
+            max_tokens=8192,
+            context_tokens=16384,
+            temperature=temperature,
+            seed=SEED if temperature else None,
+        )
 
-    def _process_with_retries(self, image_b64: str):
-        last_exc: Exception | None = None
-        for attempt in range(1, self.max_attempts + 1):
+    def tables(self, page_image: Path) -> list[str]:
+        try:
+            return extract_tables(self._read(page_image))
+        except OllamaError as exc:
+            if "repeat" not in str(exc):
+                raise
+            last = exc
+        for temperature in LOOP_RETRY_TEMPERATURES:
             try:
-                return self.client.ocr.process(
-                    model=self.model,
-                    document={
-                        "type": "image_url",
-                        "image_url": f"data:image/png;base64,{image_b64}",
-                    },
-                    table_format="markdown",
-                )
-            except Exception as exc:
-                last_exc = exc
-                if attempt >= self.max_attempts:
-                    break
-                time.sleep(2 * attempt)
-        raise RuntimeError(f"Mistral OCR failed after {self.max_attempts} attempts.") from last_exc
-
-    @staticmethod
-    def _table_blocks(markdown: str) -> list[str]:
-        blocks: list[str] = []
-        current: list[str] = []
-        for line in markdown.splitlines():
-            is_table_line = line.strip().startswith("|") and line.strip().endswith("|")
-            if is_table_line:
-                current.append(line)
-            elif current:
-                if len(current) >= 2:
-                    blocks.append("\n".join(current))
-                current = []
-        if len(current) >= 2:
-            blocks.append("\n".join(current))
-        return blocks
+                return extract_tables(self._read(page_image, temperature))
+            except OllamaError as exc:
+                if "repeat" not in str(exc):
+                    raise
+                last = exc
+        raise last

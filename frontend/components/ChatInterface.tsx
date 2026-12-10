@@ -96,17 +96,34 @@ export default function ChatInterface({
     setInput('')
     setIsLoading(true)
 
-    // Simulate API call
-    setTimeout(() => {
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        type: 'assistant',
-        content: `This is a simulated response to: "${input}". In production, this would query your RAG system and retrieve relevant documents.`,
-        timestamp: new Date(),
-      }
-      setMessages((prev) => [...prev, assistantMessage])
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage.content }),
+      })
+      const data = await response.json()
+      const citations: { citation: string }[] = data.sources ?? []
+      const content = response.ok
+        ? data.message + (citations.length ? `\n\nSources: ${citations.map((c) => c.citation).join(', ')}` : '')
+        : `Error: ${data.error ?? 'request failed'}`
+      setMessages((prev) => [
+        ...prev,
+        { id: (Date.now() + 1).toString(), type: 'assistant', content, timestamp: new Date() },
+      ])
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          type: 'assistant',
+          content: 'Error: could not reach the Pramana API.',
+          timestamp: new Date(),
+        },
+      ])
+    } finally {
       setIsLoading(false)
-    }, 1500)
+    }
   }
 
   const handleKeyPress = (e: React.KeyboardEvent) => {

@@ -1,4 +1,4 @@
-"""Builds and runs the Pramana LangGraph.
+"""Wires the 8 nodes into a LangGraph StateGraph.
 
     START -> analyze_query -> retrieve -> grade_documents
     grade_documents --relevant--> generate
@@ -8,16 +8,16 @@
     validate_answer --valid-----> finalize
                     --retry-----> generate                         (max 2 generations)
                     --not_found-> visual_fallback
-                    --give_up---> finalize (returns the safe fallback answer)
+                    --give_up---> visual_fallback (2 invalid text answers: read the pages instead)
     visual_fallback -> finalize -> END
 
-Node-level RetryPolicy (3 attempts, exponential backoff + jitter) wraps every
-node that calls an external API: retrieve (NVIDIA embeddings / Pinecone),
-grade_documents (Gemini), generate (NVIDIA / Gemini), visual_fallback (VLMs).
+RetryPolicy (3 attempts, exponential backoff + jitter) wraps the nodes that call a
+model or service that can fail transiently: retrieve (Ollama embed + Pinecone),
+grade_documents and generate (Ollama), visual_fallback (NVIDIA / Gemini API).
 """
+
 from __future__ import annotations
 
-from time import perf_counter
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -26,7 +26,6 @@ from langgraph.types import RetryPolicy
 from powermind_rag.graph.nodes import RAGGraphNodes, route_after_grading, route_after_validation
 from powermind_rag.graph.retry import is_transient_error
 from powermind_rag.graph.state import RAGGraphState
-from powermind_rag.schema import Answer
 
 NODE_NAMES = (
     "analyze_query",
@@ -49,13 +48,8 @@ API_RETRY_POLICY = RetryPolicy(
 )
 
 
-def build_rag_graph(
-    pipeline: Any,
-    dense_store: Any | None = None,
-    retry_policy: RetryPolicy | None = None,
-    checkpointer: Any | None = None,
-):
-    nodes = RAGGraphNodes(pipeline, dense_store=dense_store)
+def build_rag_graph(app: Any, retry_policy: RetryPolicy | None = None, checkpointer: Any | None = None):
+    nodes = RAGGraphNodes(app)
     retry = retry_policy or API_RETRY_POLICY
 
     builder = StateGraph(RAGGraphState)
@@ -81,29 +75,8 @@ def build_rag_graph(
     builder.add_conditional_edges(
         "validate_answer",
         route_after_validation,
-        {
-            "valid": "finalize",
-            "retry": "generate",
-            "not_found": "visual_fallback",
-            "give_up": "finalize",
-        },
+        {"valid": "finalize", "retry": "generate", "not_found": "visual_fallback", "give_up": "visual_fallback"},
     )
     builder.add_edge("visual_fallback", "finalize")
     builder.add_edge("finalize", END)
     return builder.compile(checkpointer=checkpointer)
-
-
-def run_rag_graph(graph, query: str, document_id: str | None = None) -> tuple[Answer, RAGGraphState]:
-    start = perf_counter()
-    state: RAGGraphState = graph.invoke(
-        {"query": query, "document_id": document_id, "trace": []},
-        config={"recursion_limit": 25},
-    )
-    answer = Answer(
-        text=state["answer"],
-        retrieved=state.get("retrieved", []),
-        is_fallback=state.get("is_fallback", False),
-        verifier_report=state.get("verifier_report", {}),
-        timings={"total": perf_counter() - start},
-    )
-    return answer, state

@@ -59,15 +59,18 @@ export default function FileUploadSection() {
 
     setFiles((prev) => [...prev, ...uploadedFiles])
 
-    // Simulate upload completion
-    uploadedFiles.forEach((file) => {
-      setTimeout(() => {
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.id === file.id ? { ...f, status: 'completed' } : f
+    // Send each PDF to /api/upload, which forwards it to the Pramana ingestion API.
+    uploadedFiles.forEach((meta, index) => {
+      const body = new FormData()
+      body.append('file', newFiles[index])
+      fetch('/api/upload', { method: 'POST', body })
+        .then((response) => response.ok)
+        .catch(() => false)
+        .then((ok) =>
+          setFiles((prev) =>
+            prev.map((f) => (f.id === meta.id ? { ...f, status: ok ? 'completed' : 'failed' } : f))
           )
         )
-      }, 2000)
     })
   }
 

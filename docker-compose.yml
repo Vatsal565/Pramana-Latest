@@ -1,0 +1,38 @@
+# Usage:
+#   cp .env.example .env    # add NVIDIA / Gemini / Pinecone keys
+#   docker compose up -d ollama && docker compose exec ollama sh -c \
+#     "ollama pull qwen3:4b-instruct && ollama pull qwen3-embedding:0.6b && ollama pull glm-ocr"
+#   docker compose up api                 # HTTP API for the frontend on :8000
+#   docker compose --profile mcp up mcp   # MCP server on :8001
+#   docker compose run --rm api pramana ingest service/data
+
+x-pramana: &pramana
+  build: { context: ., dockerfile: Dockerfile.service }
+  image: pramana-rag:2.0.0
+  env_file: [{ path: .env, required: false }]
+  environment:
+    OLLAMA_URL: http://ollama:11434
+    PRAMANA_STORAGE_DIR: /app/service/storage
+  volumes:
+    - ./service/storage:/app/service/storage
+    - ./service/data:/app/service/data:ro
+  depends_on: [ollama]
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes: [ollama:/root/.ollama]
+    ports: ["11434:11434"]
+
+  api:
+    <<: *pramana
+    ports: ["8000:8000"]
+
+  mcp:
+    <<: *pramana
+    profiles: [mcp]
+    ports: ["8001:8001"]
+    command: ["pramana-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8001"]
+
+volumes:
+  ollama:

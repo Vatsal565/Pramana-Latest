@@ -1,60 +1,31 @@
+"""LettuceDetect: token-level hallucination detection for the final answer.
+
+A ModernBERT classifier (runs locally) marks answer spans that are not
+supported by the retrieved context. Citation labels like [p3:c12] are removed
+first (the classifier reads them as unsupported text). Only confident spans
+reject the answer: on these reports a wrong figure scores ~0.98, while a correct
+answer only gets low-confidence noise on units and punctuation (<= 0.8).
+"""
+
 from __future__ import annotations
 
+import re
 from typing import Any
 
+CITATION_LABEL = re.compile(r"\s*\[p\d+:(?:c\d+|image)\]")
 
-class LettuceClaimVerifier:
-    def __init__(self, model_path: str | None = None, device: str | None = None):
-        try:
-            from lettucedetect import LettuceDetect
-            self.detector = LettuceDetect()
-            self.api = "lettucedetect"
-        except ImportError:
-            try:
-                from lettucedetect import HallucinationDetector
-            except ImportError as exc:
-                raise RuntimeError("LettuceDetect is mandatory. Install lettucedetect; HalluGuard is not allowed.") from exc
-            self.detector = HallucinationDetector(
-                method="transformer",
-                model_path=model_path or "KRLabsOrg/lettucedect-base-modernbert-en-v1",
-                device=device,
-            )
-            self.api = "hallucination_detector"
 
-    def verify(self, answer: str, evidence: list[str]) -> dict[str, Any]:
-        if self.api == "hallucination_detector":
-            result = self.detector.predict(
-                context=evidence,
-                answer=answer,
-                output_format="spans",
-            )
-            return {"unsupported_spans": result, "is_supported": not bool(result)}
-        context = "\n\n".join(evidence)
-        if hasattr(self.detector, "predict"):
-            result = self.detector.predict(context=context, answer=answer)
-        elif hasattr(self.detector, "detect"):
-            result = self.detector.detect(answer=answer, context=context)
-        else:
-            raise RuntimeError("Unsupported LettuceDetect API: expected predict() or detect().")
-        if isinstance(result, dict):
-            return result
-        if hasattr(result, "model_dump"):
-            return result.model_dump()
-        if hasattr(result, "__dict__"):
-            return dict(result.__dict__)
-        return {"raw": result}
+class LettuceVerifier:
+    def __init__(self, model_path: str, threshold: float = 0.9):
+        from lettucedetect.models.inference import HallucinationDetector
 
-    @staticmethod
-    def has_unsupported_content(report: dict[str, Any]) -> bool:
-        for key in ("unsupported_spans", "unsupported_claims", "hallucinated_spans"):
-            value = report.get(key)
-            if value:
-                return True
-        for key in ("verdict", "label", "status"):
-            value = str(report.get(key, "")).lower()
-            if value in {"unsupported", "hallucination", "hallucinated", "not_supported"}:
-                return True
-        for key in ("is_supported", "supported", "faithful"):
-            if key in report:
-                return not bool(report[key])
-        return False
+        self.detector = HallucinationDetector(method="transformer", model_path=model_path)
+        self.threshold = threshold
+
+    def verify(self, question: str, answer: str, context: list[str]) -> dict[str, Any]:
+        claim = CITATION_LABEL.sub("", answer)
+        spans = self.detector.predict(context=context, question=question, answer=claim, output_format="spans")
+        unsupported = [
+            s for s in spans if s.get("confidence", 1.0) >= self.threshold and re.search(r"[A-Za-z0-9]", s["text"])
+        ]
+        return {"supported": not unsupported, "unsupported_spans": unsupported, "low_confidence_spans": len(spans)}
