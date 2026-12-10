@@ -1,0 +1,206 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1000" viewBox="0 0 1700 1000" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#E6007E"/>
+    </marker>
+    <style>
+      .box { fill: #fff; stroke: #111; stroke-width: 2.5; }
+      .lane { fill: #fff; stroke: #111; stroke-width: 2; }
+      .node { fill: #FFF0F7; stroke: #111; stroke-width: 2; }
+      .fb { fill: #FFF8E1; stroke: #111; stroke-width: 2; }
+      .arr { fill: none; stroke: #E6007E; stroke-width: 2.2; marker-end: url(#a); }
+      .t { font-size: 22px; font-weight: 700; fill: #111; letter-spacing: 0.5px; }
+      .h { font-size: 17px; font-weight: 700; fill: #111; }
+      .n { font-size: 16px; font-weight: 700; fill: #111; font-family: Menlo, Consolas, monospace; }
+      .s { font-size: 13.5px; fill: #333; }
+      .e { font-size: 13px; fill: #B0005F; font-weight: 700; }
+    </style>
+  </defs>
+  <rect width="1700" height="1000" fill="#fff"/>
+
+  <!-- ===================== INPUT ===================== -->
+  <text x="430" y="40" class="t" text-anchor="middle">INPUT PDFs</text>
+  <g stroke="#111" stroke-width="2" fill="#fff">
+    <path d="M380,52 h30 l10,10 v38 h-40 z"/><path d="M415,52 h30 l10,10 v38 h-40 z" transform="translate(0,0)"/>
+    <path d="M450,52 h30 l10,10 v38 h-40 z"/>
+  </g>
+  <text x="430" y="122" class="s" text-anchor="middle">reports · board outcomes · investor decks</text>
+  <path class="arr" d="M430,130 V158"/>
+
+  <!-- ===================== INGESTION ===================== -->
+  <rect x="40" y="160" width="780" height="520" rx="18" class="box"/>
+  <text x="62" y="192" class="t">INGESTION</text>
+  <text x="200" y="192" class="s">per page · OCR + VLM results cached</text>
+
+  <!-- three sources -->
+  <path class="arr" d="M430,200 H180 V218"/>
+  <path class="arr" d="M430,200 V218"/>
+  <path class="arr" d="M430,200 H680 V218"/>
+
+  <rect x="65" y="220" width="230" height="165" rx="12" class="lane"/>
+  <text x="180" y="248" class="h" text-anchor="middle">TEXT</text>
+  <text x="180" y="274" class="n" text-anchor="middle">PyMuPDF</text>
+  <text x="180" y="300" class="s" text-anchor="middle">page text, reading order</text>
+  <text x="180" y="330" class="s" text-anchor="middle">page furniture removed:</text>
+  <text x="180" y="348" class="s" text-anchor="middle">footers, letterheads,</text>
+  <text x="180" y="366" class="s" text-anchor="middle">icon labels, page numbers</text>
+
+  <rect x="315" y="220" width="230" height="165" rx="12" class="lane"/>
+  <text x="430" y="248" class="h" text-anchor="middle">OCR</text>
+  <text x="430" y="274" class="n" text-anchor="middle">GLM-OCR</text>
+  <text x="430" y="300" class="s" text-anchor="middle">local · Ollama · 16K context</text>
+  <text x="430" y="330" class="s" text-anchor="middle">tables → markdown</text>
+  <text x="430" y="348" class="s" text-anchor="middle">(colspan / rowspan kept)</text>
+  <text x="430" y="366" class="s" text-anchor="middle">retry on repetition loops</text>
+
+  <rect x="565" y="220" width="230" height="165" rx="12" class="lane"/>
+  <text x="680" y="248" class="h" text-anchor="middle">VLM</text>
+  <text x="680" y="274" class="n" text-anchor="middle">Nemotron VL</text>
+  <text x="680" y="300" class="s" text-anchor="middle">NVIDIA API → Gemini fallback</text>
+  <text x="680" y="330" class="s" text-anchor="middle">page summary, chart and</text>
+  <text x="680" y="348" class="s" text-anchor="middle">infographic data, tables</text>
+  <text x="680" y="366" class="s" text-anchor="middle">with captions</text>
+
+  <path class="arr" d="M180,385 V405 H400 V420"/>
+  <path class="arr" d="M430,385 V420"/>
+  <path class="arr" d="M680,385 V405 H460 V420"/>
+
+  <!-- chunk splitter -->
+  <rect x="65" y="422" width="730" height="138" rx="12" class="lane"/>
+  <text x="430" y="450" class="h" text-anchor="middle">CHUNK SPLITTER</text>
+  <text x="85" y="478" class="s">• sentence-safe (keeps "Rs. 7,688 cr" whole); small sections packed together</text>
+  <text x="85" y="500" class="s">• tables keep their caption + unit; header row repeated; duplicate OCR / VLM tables dropped</text>
+  <text x="85" y="522" class="s">• VLM filler ("No charts detected") and loose table cells from the PDF text dropped</text>
+  <text x="85" y="544" class="s">• every chunk starts with "&lt;document&gt;, page N - &lt;page title&gt;"</text>
+
+  <path class="arr" d="M430,560 V590"/>
+  <rect x="215" y="592" width="430" height="64" rx="12" class="lane"/>
+  <text x="430" y="618" class="n" text-anchor="middle">qwen3-embedding:0.6b</text>
+  <text x="430" y="640" class="s" text-anchor="middle">local · Ollama · 1024-dim</text>
+
+  <!-- ===================== INDEX ===================== -->
+  <path class="arr" d="M430,656 V706"/>
+  <rect x="40" y="708" width="780" height="190" rx="18" class="box"/>
+  <text x="62" y="740" class="t">INDEX</text>
+
+  <g transform="translate(150,760)">
+    <ellipse cx="60" cy="12" rx="60" ry="14" fill="#fff" stroke="#111" stroke-width="2"/>
+    <path d="M0,12 V82 A60,14 0 0 0 120,82 V12" fill="#fff" stroke="#111" stroke-width="2"/>
+    <path d="M0,36 A60,14 0 0 0 120,36 M0,60 A60,14 0 0 0 120,60" fill="none" stroke="#111" stroke-width="1.5"/>
+  </g>
+  <text x="330" y="795" class="h">Pinecone</text>
+  <text x="330" y="818" class="s">dense vectors, cosine</text>
+  <text x="330" y="838" class="s">+ document / page metadata</text>
+
+  <g transform="translate(520,760)">
+    <path d="M0,0 h70 l20,20 v76 h-90 z" fill="#fff" stroke="#111" stroke-width="2"/>
+    <path d="M70,0 v20 h20" fill="none" stroke="#111" stroke-width="2"/>
+    <text x="45" y="62" class="n" text-anchor="middle" font-size="13">JSON</text>
+  </g>
+  <text x="630" y="795" class="h">chunks.json</text>
+  <text x="630" y="818" class="s">keyword (IDF-weighted)</text>
+  <text x="630" y="838" class="s">+ BM25, built at startup</text>
+
+  <!-- ===================== INTERFACES ===================== -->
+  <circle cx="912" cy="70" r="34" fill="#FFD54F" stroke="#111" stroke-width="2"/>
+  <circle cx="912" cy="58" r="9" fill="#111"/>
+  <path d="M897,92 Q897,70 912,70 Q927,70 927,92 z" fill="#111"/>
+  <text x="870" y="76" class="s" text-anchor="end">user</text>
+
+  <rect x="980" y="30" width="680" height="110" rx="18" class="box"/>
+  <text x="1002" y="62" class="t">INTERFACES</text>
+  <text x="1002" y="92" class="s"><tspan class="h" font-size="15">Next.js UI</tspan> → <tspan class="h" font-size="15">FastAPI</tspan>  /ask · /ingest · /documents · /documents/{id}/pdf</text>
+  <text x="1002" y="118" class="s"><tspan class="h" font-size="15">MCP server</tspan> (ask · retrieve_evidence · ingest_pdf · list_documents)  ·  <tspan class="h" font-size="15">CLI</tspan>  pramana ingest | ask | eval</text>
+  <path class="arr" d="M946,70 H978"/>
+
+  <!-- ===================== LANGGRAPH ===================== -->
+  <rect x="860" y="190" width="800" height="708" rx="18" class="box"/>
+  <text x="1130" y="222" class="t">LANGGRAPH · CRAG</text>
+  <text x="1130" y="244" class="s">qwen3:4b-instruct (Ollama) grades, rewrites and answers</text>
+
+  <path class="arr" d="M1000,140 V248"/>
+  <text x="1008" y="185" class="e">question</text>
+
+  <!-- nodes -->
+  <rect x="900" y="250" width="200" height="56" rx="10" class="node"/>
+  <text x="1000" y="276" class="n" text-anchor="middle">analyze_query</text>
+  <text x="1000" y="296" class="s" text-anchor="middle">needs the documents?</text>
+
+  <rect x="900" y="360" width="200" height="56" rx="10" class="node"/>
+  <text x="1000" y="386" class="n" text-anchor="middle">retrieve</text>
+  <text x="1000" y="406" class="s" text-anchor="middle">hybrid search, fused by RRF</text>
+
+  <rect x="900" y="470" width="200" height="56" rx="10" class="node"/>
+  <text x="1000" y="496" class="n" text-anchor="middle">grade_documents</text>
+  <text x="1000" y="516" class="s" text-anchor="middle">a chunk ≥ 0.9 must hold it</text>
+
+  <rect x="1190" y="360" width="200" height="56" rx="10" class="node"/>
+  <text x="1290" y="386" class="n" text-anchor="middle">rewrite_query</text>
+  <text x="1290" y="406" class="s" text-anchor="middle">report vocabulary</text>
+
+  <rect x="900" y="590" width="200" height="56" rx="10" class="node"/>
+  <text x="1000" y="616" class="n" text-anchor="middle">generate</text>
+  <text x="1000" y="636" class="s" text-anchor="middle">every fact cited [pN:cK]</text>
+
+  <rect x="900" y="710" width="200" height="56" rx="10" class="node"/>
+  <text x="1000" y="736" class="n" text-anchor="middle">validate_answer</text>
+  <text x="1000" y="756" class="s" text-anchor="middle">citations + LettuceDetect</text>
+
+  <rect x="1190" y="590" width="200" height="56" rx="10" class="fb"/>
+  <text x="1290" y="616" class="n" text-anchor="middle">visual_fallback</text>
+  <text x="1290" y="636" class="s" text-anchor="middle">VLM reads top pages</text>
+
+  <rect x="1440" y="710" width="180" height="56" rx="10" class="node"/>
+  <text x="1530" y="736" class="n" text-anchor="middle">finalize</text>
+  <text x="1530" y="756" class="s" text-anchor="middle">answer + sources</text>
+
+  <!-- edges -->
+  <path class="arr" d="M1000,306 V358"/>
+  <text x="1010" y="337" class="e">search</text>
+
+  <path class="arr" d="M1100,278 H1530 V708"/>
+  <text x="1300" y="270" class="e">small talk: reply without retrieval</text>
+
+  <path class="arr" d="M1000,416 V468"/>
+
+  <path class="arr" d="M1100,498 H1290 V418"/>
+  <text x="1150" y="490" class="e">rewrite (≤ 2)</text>
+  <path class="arr" d="M1190,388 H1102"/>
+
+  <path class="arr" d="M1000,526 V588"/>
+  <text x="1010" y="562" class="e">relevant</text>
+
+  <path class="arr" d="M1100,512 H1250 V588"/>
+  <text x="1150" y="550" class="e">exhausted</text>
+
+  <path class="arr" d="M1000,646 V708"/>
+
+  <path class="arr" d="M900,738 H884 V618 H898"/>
+  <text x="874" y="678" class="e" text-anchor="middle" transform="rotate(-90 874,678)">retry (≤ 2)</text>
+
+  <path class="arr" d="M1100,738 H1438"/>
+  <text x="1270" y="730" class="e">valid</text>
+
+  <path class="arr" d="M1100,725 H1150 V675 H1260 V648"/>
+  <text x="1158" y="694" class="e">not_found · give_up</text>
+
+  <path class="arr" d="M1390,618 H1490 V708"/>
+  <text x="1400" y="608" class="e">page evidence</text>
+
+
+  <!-- answer back to user -->
+  <path class="arr" d="M1600,710 V165 H912 V106"/>
+  <text x="1300" y="158" class="e" text-anchor="middle">grounded answer with page citations, or "Not found in the document."</text>
+
+  <!-- index -> retrieve -->
+  <path class="arr" d="M820,800 H840 V398 H898"/>
+  <text x="836" y="610" class="e" text-anchor="middle" transform="rotate(-90 836,610)">search</text>
+
+  <!-- footer notes inside langgraph -->
+  <line x1="885" y1="800" x2="1635" y2="800" stroke="#ddd" stroke-width="1.5"/>
+  <text x="890" y="828" class="s"><tspan class="h" font-size="14">RetryPolicy</tspan> on retrieve · grade · generate · visual_fallback: 3 attempts, exponential backoff, transient errors only</text>
+  <text x="890" y="852" class="s"><tspan class="h" font-size="14">LettuceDetect</tspan> (ModernBERT, local) rejects a span flagged ≥ 0.9, then generate retries</text>
+  <text x="890" y="876" class="s"><tspan class="h" font-size="14">visual_fallback</tspan> must quote the page words for the asked person, metric and period, else "Not found"</text>
+
+  <text x="850" y="975" font-size="13" fill="#888" text-anchor="middle">Pramana · local: Ollama (GLM-OCR, qwen3, qwen3-embedding), LettuceDetect · cloud: NVIDIA / Gemini VLM, Pinecone</text>
+</svg>
